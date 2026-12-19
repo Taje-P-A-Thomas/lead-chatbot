@@ -1,0 +1,66 @@
+# Website Lead-Capture Chatbot
+
+A chat bubble any business can drop onto its website with one script tag. The demo is Blue Mahoe Solar (fictional, Jamaica): the bot answers questions, works out an estimated solar system size, cost and payback from the visitor's light bill, and saves the visitor as a scored lead (hot, warm or cold) only after they agree to be contacted. A lead board shows every lead with a CSV export.
+
+Part of Tajé Thomas's AI portfolio. Powered by Claude.
+
+**Live demo:** https://taje-lead-chatbot.vercel.app  
+**Portfolio pillar:** AI & Software Systems  
+**More of my work:** [all projects](https://github.com/tret234/Taje_P_A_Thomas_AI_Systems_Portfolio)
+
+![Screenshot](docs/screenshot.jpg)
+
+## How it works
+
+- `public/widget.js` is a self-contained embeddable widget. Settings go on the script tag: `data-title`, `data-subtitle`, `data-color`, `data-greeting`, `data-open`.
+- Claude has two tools: `estimate_savings` (the maths is done in code from `business.json`, not guessed) and `save_lead`, which refuses to save without consent and a phone or valid email.
+- Leads are scored in code (bill size, timeline, home ownership, parish in the service area) and saved in Postgres (Neon).
+- `leads.html` is the lead board: change status (new, contacted, quoted, won, lost) and export CSV.
+
+To put the widget on another site, add:
+
+```html
+<script src="https://YOUR-APP.vercel.app/widget.js" data-title="Your Business" data-color="#1d4ed8" defer></script>
+```
+
+Then set `ALLOWED_ORIGINS` to that site's address.
+
+## Run it locally
+
+```bash
+npm install
+cp .env.example .env   # then add your ANTHROPIC_API_KEY
+export $(grep -v '^#' .env | xargs)   # or set the variables another way
+npm start
+```
+
+Open http://localhost:3004
+
+## Settings
+
+See `.env.example`. `ANTHROPIC_API_KEY` and `DATABASE_URL` are required.
+
+## API
+
+- `POST /api/chat` {sessionId, message} (CORS enabled for the widget)
+- `GET /api/leads`
+- `PATCH /api/leads/:id` {status}
+- `GET /api/leads.csv`
+- `GET /widget.js`
+- `GET /health`
+
+## Deploy
+
+Import this repository into Vercel as a new project and leave **Root Directory** empty. Add `ANTHROPIC_API_KEY` (your Claude key) and `DATABASE_URL` (a Neon pooled connection string), then deploy. The app creates its own tables on the first visit. Optional: `CLAUDE_MODEL`, `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MIN`.
+
+## Rebuild or extend it with Claude Code
+
+`CLAUDE_CODE_PROMPT.md` has the prompt that describes this app, ready to paste into Claude Code.
+
+## Built with
+
+| | |
+|---|---|
+| **Languages** | JavaScript, HTML, CSS, SQL |
+| **Tools** | Node.js 24, Express 5, Anthropic SDK (Claude API), Neon Postgres (pg), Vercel Functions, Claude tool use, embeddable widget script, CSV export |
+| **Architecture** | One-line script embed on any website → chat widget (JavaScript) → Express 5 API on Vercel Functions → Claude with estimate and save-lead tools → scored leads in Neon Postgres → lead board with CSV export |

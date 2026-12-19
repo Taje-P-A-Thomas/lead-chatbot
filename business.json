@@ -1,0 +1,26 @@
+{
+  "name": "Blue Mahoe Solar",
+  "tagline": "Cut your JPS bill with solar built for Jamaican roofs.",
+  "about": "Blue Mahoe Solar is a fictional solar installer used for this demo. It designs and installs grid-tied solar, battery backup and solar water heaters for homes, businesses and farms across Jamaica.",
+  "serviceArea": ["Kingston", "St Andrew", "St Catherine", "Clarendon", "Manchester", "St Ann", "St James", "Westmoreland", "Trelawny", "St Elizabeth", "Hanover", "St Mary", "Portland", "St Thomas"],
+  "products": [
+    { "name": "Grid-tied solar", "detail": "Panels that cut your daytime JPS usage. No power during outages without batteries." },
+    { "name": "Solar + battery backup", "detail": "Keeps lights, fridge, wifi and fans running during outages. Most popular for homes." },
+    { "name": "Solar water heater", "detail": "Hot water without the electric heater. From JMD 180,000 installed (demo price)." }
+  ],
+  "process": [
+    "Free 15-minute phone consultation",
+    "Free site visit and roof check",
+    "Written quote within 3 business days",
+    "Installation in 1-3 days after deposit"
+  ],
+  "financing": "Financing is available through partner banks and credit unions, subject to approval. A team member explains the options on the call.",
+  "warranty": "25-year panel performance warranty, 10-year inverter warranty, 2-year workmanship warranty (demo terms).",
+  "estimateAssumptions": {
+    "tariffJmdPerKwh": 65,
+    "sunHoursPerDay": 5,
+    "systemEfficiency": 0.8,
+    "offsetTarget": 0.8,
+    "installedCostJmdPerKw": 330000
+  }
+}

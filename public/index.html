@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Blue Mahoe Solar · AI Lead Chatbot demo</title>
+  <meta name="theme-color" content="#0a0e1c" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="demo-bar">
+    <span><span class="mark sm">T</span><strong>Tajé Thomas · AI Portfolio</strong> · 04 · Lead generation demo. This is a fictional company's website; the chat bubble in the corner is the AI lead chatbot.</span>
+    <a href="leads.html">Open the sales team's lead board →</a>
+  </div>
+  <header class="site-hero">
+    <nav class="site-nav"><strong class="logo"><span class="sun">☀</span> Blue Mahoe Solar</strong><span class="locs">Kingston · Montego Bay · Mandeville</span></nav>
+    <div class="hero-text">
+      <span class="kicker">Solar built for Jamaican roofs</span>
+      <h1>Cut your JPS bill and keep the lights on.</h1>
+      <p>Grid-tied solar, battery backup and solar water heaters for homes, businesses and farms. Ask our assistant for a free savings estimate in under a minute.</p>
+      <div class="cta-row">
+        <button class="btn big" id="openChat">Get my free estimate →</button>
+        <span class="trust">★★★★★ <span>Free site visit · Quote in 3 days</span></span>
+      </div>
+    </div>
+    <div class="sun-glow" aria-hidden="true"></div>
+  </header>
+
+  <main class="features">
+    <div class="card feat"><span class="feat-icon">🔋</span><h3>Keep the lights on</h3><p>Battery backup keeps your fridge, wifi and fans running during outages.</p></div>
+    <div class="card feat"><span class="feat-icon">💸</span><h3>Lower bills</h3><p>Most homes offset most of their daytime electricity use.</p></div>
+    <div class="card feat"><span class="feat-icon">🛠️</span><h3>Done for you</h3><p>Free site visit, written quote in 3 days, installed in 1 to 3 days.</p></div>
+  </main>
+
+  <section class="embed card">
+    <div>
+      <h2>Add this chatbot to any website</h2>
+      <p class="muted">One line of code. It uses this app's AI, so the site owner doesn't need anything else.</p>
+    </div>
+    <pre id="snippet"></pre>
+  </section>
+
+  <footer class="site-footer"><span><span class="mark sm">T</span>Built by <strong>Tajé Thomas</strong> · AI automation portfolio</span><span>Powered by Claude · All demo data is fictional</span></footer>
+  <script src="widget.js" data-title="Blue Mahoe Solar" data-color="#2563eb" defer></script>
+  <script>
+    document.getElementById('snippet').textContent =
+      `<script src="${location.origin}/widget.js" data-title="Your Business" data-color="#2563eb" defer><\/script>`;
+    document.getElementById('openChat').addEventListener('click', () => document.querySelector('.tw-btn')?.click());
+  </script>
+</body>
+</html>

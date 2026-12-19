@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lead Board · Blue Mahoe Solar · Tajé Thomas AI Portfolio</title>
+  <meta name="theme-color" content="#0a0e1c" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="hero">
+    <nav class="nav">
+      <a class="brand" href="/"><span class="mark">T</span><span>Tajé Thomas <b>AI Portfolio</b></span></a>
+      <div class="nav-right"><span class="live-pill"><i></i>Live demo</span><span class="by">Powered by Claude</span></div>
+    </nav>
+    <div class="hero-inner">
+      <div>
+        <span class="eyebrow">04 · Lead board</span>
+        <h1>Leads the chatbot <span class="grad">captured</span></h1>
+        <p class="lead">Every lead is scored hot, warm or cold with the reasons why. <a class="back" href="/">← Back to the website</a></p>
+      </div>
+      <div class="hero-aside"><a class="btn ghost" id="csv" href="/api/leads.csv">Export CSV</a></div>
+    </div>
+  </header>
+  <main class="page board">
+    <div class="kpis">
+      <div class="card kpi"><span class="muted">All leads</span><b id="kAll">0</b></div>
+      <div class="card kpi hot-k"><span class="muted">🔥 Hot</span><b id="kHot">0</b></div>
+      <div class="card kpi warm-k"><span class="muted">🌤 Warm</span><b id="kWarm">0</b></div>
+      <div class="card kpi cold-k"><span class="muted">❄️ Cold</span><b id="kCold">0</b></div>
+    </div>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>Lead</th><th>Score</th><th>Contact</th><th>Details</th><th>Estimate</th><th>Status</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="6"><div class="skeleton" style="height:44px"></div></td></tr></tbody>
+      </table>
+    </div>
+  </main>
+  <footer class="site-footer"><span><span class="mark sm">T</span>Built by <strong>Tajé Thomas</strong> · AI automation portfolio</span><span>Powered by Claude · All demo data is fictional</span></footer>
+  <script src="leads.js"></script>
+</body>
+</html>
