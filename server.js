@@ -257,6 +257,7 @@ app.get('/api/leads.csv', (req, res) => {
 });
 
 app.get('/health', (req, res) => res.json({ ok: true, app: APP_ID }));
+app.use(require('./lib/pages').notFound);
 app.use(errorHandler);
 
 
