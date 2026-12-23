@@ -5,7 +5,8 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const business = require('./business.json');
-const { MODEL, getClient, textOf, errorHandler } = require('./lib/claude');
+const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, isLive } = require('./lib/claude');
+useDemo(require('./demo'));
 const { createStore, createSessions, dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
 const { report } = require('./lib/dashboard');
@@ -190,7 +191,7 @@ app.use('/api/chat', (req, res, next) => {
 
 app.use(express.json({ limit: '50kb' }));
 app.use(express.static(path.join(__dirname, 'public'))); // local only: on Vercel, public/ is served by the CDN
-app.get('/api/ai-status', (req, res) => res.json({ ai: Boolean(process.env.ANTHROPIC_API_KEY) }));
+app.get('/api/ai-status', (req, res) => res.json(aiStatus()));
 app.use(dataMiddleware());
 
 app.post('/api/chat', rateLimit(), async (req, res, next) => {
@@ -203,14 +204,17 @@ app.post('/api/chat', rateLimit(), async (req, res, next) => {
     if (!session) {
       session = { messages: [], page: String(page || '').slice(0, 200) };
       sessions.set(sessionId, session);
-      report(APP_ID, 'chat', {});
     }
+    // Count a new chat on its first answered message; a failed turn is rolled back and not reported.
+    const firstTurn = !session.messages.some((m) => m.role === 'user' && typeof m.content === 'string');
     session.lastSeen = Date.now();
     session.messages.push({ role: 'user', content: text });
     trimHistory(session.messages);
     const before = session.messages.length;
     try {
-      res.json(await runAgent(session));
+      const out = await runAgent(session);
+      if (firstTurn) report(APP_ID, 'chat', {});
+      res.json(out);
     } catch (err) {
       session.messages.splice(before - 1);
       throw err;
@@ -223,8 +227,27 @@ function checkAdmin(req, res) {
   return true;
 }
 
+// In sample mode (no API key) the lead board starts with three realistic leads instead of an empty
+// table, so the board, scores and Export CSV all show something. Fixed ids keep it idempotent.
+function ensureSampleLeads() {
+  if (isLive() || db.data.leads.length) return;
+  const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const samples = [
+    { id: 'L-5EED03', createdAt: ago(74), status: 'new', name: 'Simone Allen', email: 'simone.allen@example.com', parish: 'Manchester', property_type: 'home', owns_property: false, monthly_bill_jmd: 14000, interest: 'solar water heater', timeline: 'just researching', best_time_to_call: 'email first', notes: 'Renting in Mandeville. Interested in a solar water heater; will check with the landlord before a site visit.' },
+    { id: 'L-5EED02', createdAt: ago(27), status: 'contacted', name: 'Devon Reid', phone: '+1 876 555 9083', email: 'devon@reidseafood.example', parish: 'St James', property_type: 'business', owns_property: true, monthly_bill_jmd: 145000, interest: 'grid-tied solar', timeline: '1-3 months', best_time_to_call: 'mornings before 11', notes: 'Owns a 40-seat seafood restaurant in Montego Bay. Air conditioning and a walk-in freezer drive the bill. Asked about financing.' },
+    { id: 'L-5EED01', createdAt: ago(2), status: 'new', name: 'Marsha Campbell', phone: '+1 876 555 2741', email: 'marsha.campbell@example.com', parish: 'St Andrew', property_type: 'home', owns_property: true, monthly_bill_jmd: 38000, interest: 'solar + battery backup', timeline: 'asap', best_time_to_call: 'weekday evenings after 5', notes: 'Mentions frequent outages. Works from home, needs wifi, fridge and fans running when JPS goes off. Concrete roof.' },
+  ];
+  for (const s of samples) {
+    const lead = { phone: '', email: '', source: 'website (sample lead)', sample: true, ...s, updatedAt: s.createdAt };
+    lead.estimate = estimate(lead.monthly_bill_jmd);
+    Object.assign(lead, scoreLead(lead));
+    db.push('leads', lead, 500);
+  }
+}
+
 app.get('/api/leads', (req, res) => {
   if (!checkAdmin(req, res)) return;
+  ensureSampleLeads();
   const leads = db.data.leads;
   const count = (t) => leads.filter((l) => l.temperature === t).length;
   res.json({ leads: leads.slice(0, 200), totals: { all: leads.length, hot: count('hot'), warm: count('warm'), cold: count('cold') } });
@@ -244,6 +267,7 @@ app.patch('/api/leads/:id', express.json(), (req, res) => {
 
 app.get('/api/leads.csv', (req, res) => {
   if (!checkAdmin(req, res)) return;
+  ensureSampleLeads();
   const cols = ['id', 'createdAt', 'status', 'temperature', 'score', 'name', 'phone', 'email', 'parish', 'property_type', 'owns_property', 'monthly_bill_jmd', 'interest', 'timeline', 'best_time_to_call', 'notes'];
   const cell = (v) => {
     let s = v === undefined || v === null ? '' : String(v);

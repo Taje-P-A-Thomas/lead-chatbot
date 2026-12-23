@@ -48,6 +48,7 @@
   .tw-in{background:#fff;border:1px solid #e6e8ef;align-self:flex-start;border-bottom-left-radius:5px;box-shadow:0 1px 2px rgba(15,20,36,.05)}
   .tw-out{background:${cfg.color};color:#fff;align-self:flex-end;border-bottom-right-radius:5px;box-shadow:0 4px 12px ${cfg.color}40}
   .tw-ev{align-self:center;font-size:12px;font-weight:500;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:6px 12px;border-radius:999px;animation:tw-rise .3s ease}
+  .tw-err{align-self:center;max-width:92%;font-size:12.5px;font-weight:500;line-height:1.45;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;padding:7px 12px;border-radius:12px;text-align:center;animation:tw-rise .3s ease}
   .tw-est{align-self:stretch;background:#fff;border:1px solid #e6e8ef;border-radius:16px;padding:14px;font-size:12.5px;color:#6b7280;display:grid;grid-template-columns:1fr 1fr;gap:10px;box-shadow:0 4px 14px rgba(15,20,36,.06);animation:tw-rise .3s ease}
   .tw-est div{background:#f8f9fc;border-radius:12px;padding:9px 10px}
   .tw-est b{display:block;font-size:17px;color:${cfg.color};letter-spacing:-.02em}.tw-est small{grid-column:1/-1;color:#7a8397;line-height:1.4}
@@ -137,7 +138,9 @@
       if (data.reply) add(fmt(data.reply), 'tw-m tw-in');
     } catch (err) {
       dots.remove();
-      add(`⚠️ ${esc(err.message)}`, 'tw-ev');
+      const msg = err instanceof TypeError ? 'Could not reach the chat right now. Check your connection and try again.'
+        : err instanceof SyntaxError ? 'Something went wrong on our side. Please try again.' : err.message;
+      add(`⚠️ ${esc(msg)}`, 'tw-err');
     } finally {
       busy = false; sendBtn.disabled = false; input.focus();
     }
