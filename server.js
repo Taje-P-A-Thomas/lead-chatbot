@@ -5,7 +5,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const business = require('./business.json');
-const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, isLive } = require('./lib/claude');
+const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, isLive, createTurn } = require('./lib/claude');
 useDemo(require('./demo'));
 const { createStore, createSessions, dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
@@ -146,7 +146,7 @@ ${JSON.stringify({ ...business, estimateAssumptions: undefined }, null, 2)}`;
 async function runAgent(session) {
   const events = [];
   for (let step = 0; step < 5; step += 1) {
-    const resp = await getClient().messages.create({ model: MODEL, max_tokens: 800, system: systemPrompt(), tools, messages: session.messages });
+    const resp = await createTurn({ model: MODEL, max_tokens: 800, system: systemPrompt(), tools, messages: session.messages });
     session.messages.push({ role: 'assistant', content: resp.content });
     if (resp.stop_reason !== 'tool_use') return { reply: textOf(resp), events };
     const results = resp.content.filter((b) => b.type === 'tool_use').map((b) => {
@@ -169,6 +169,13 @@ function trimHistory(messages, max = 40) {
   if (messages.length <= max) return;
   messages.splice(0, messages.length - max);
   while (messages.length && !(messages[0].role === 'user' && typeof messages[0].content === 'string')) messages.shift();
+  // Turns kept after a trim lose their thinking blocks: Claude ties each one to the
+  // full history it was written with, so replaying it after the cut is rejected.
+  for (const m of messages) {
+    if (m.role === 'assistant' && Array.isArray(m.content)) {
+      m.content = m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
+    }
+  }
 }
 
 // ---------- HTTP ----------
