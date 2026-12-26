@@ -26,12 +26,42 @@ function scoreLead(l) {
   let score = 0;
   const reasons = [];
   const bill = Number(l.monthly_bill_jmd) || 0;
-  if (bill >= 40000) { score += 30; reasons.push('High JPS bill'); } else if (bill >= 20000) { score += 20; reasons.push('Medium JPS bill'); } else if (bill > 0) { score += 8; }
-  if (l.timeline === 'asap') { score += 30; reasons.push('Wants it ASAP'); } else if (l.timeline === '1-3 months') { score += 20; reasons.push('Buying within 3 months'); } else if (l.timeline === '3-6 months') { score += 8; }
-  if (l.property_type === 'business' || l.property_type === 'farm') { score += 10; reasons.push('Commercial property'); }
-  if (l.phone) { score += 15; reasons.push('Gave a phone number'); } else if (l.email) { score += 10; }
-  if (l.owns_property === true) { score += 10; reasons.push('Owns the property'); }
-  if (l.parish && !business.serviceArea.map((p) => p.toLowerCase()).includes(String(l.parish).toLowerCase())) { score -= 20; reasons.push('Outside service area'); }
+  if (bill >= 40000) {
+    score += 30;
+    reasons.push('High JPS bill');
+  } else if (bill >= 20000) {
+    score += 20;
+    reasons.push('Medium JPS bill');
+  } else if (bill > 0) {
+    score += 8;
+  }
+  if (l.timeline === 'asap') {
+    score += 30;
+    reasons.push('Wants it ASAP');
+  } else if (l.timeline === '1-3 months') {
+    score += 20;
+    reasons.push('Buying within 3 months');
+  } else if (l.timeline === '3-6 months') {
+    score += 8;
+  }
+  if (l.property_type === 'business' || l.property_type === 'farm') {
+    score += 10;
+    reasons.push('Commercial property');
+  }
+  if (l.phone) {
+    score += 15;
+    reasons.push('Gave a phone number');
+  } else if (l.email) {
+    score += 10;
+  }
+  if (l.owns_property === true) {
+    score += 10;
+    reasons.push('Owns the property');
+  }
+  if (l.parish && !business.serviceArea.map((p) => p.toLowerCase()).includes(String(l.parish).toLowerCase())) {
+    score -= 20;
+    reasons.push('Outside service area');
+  }
   score = Math.max(0, Math.min(100, score));
   return { score, temperature: score >= 60 ? 'hot' : score >= 35 ? 'warm' : 'cold', reasons };
 }
@@ -39,7 +69,8 @@ function scoreLead(l) {
 function estimate(monthlyBillJmd) {
   const a = business.estimateAssumptions;
   const bill = Number(monthlyBillJmd);
-  if (!Number.isFinite(bill) || bill < 2000 || bill > 5_000_000) return { error: 'Need a monthly JPS bill between JMD 2,000 and JMD 5,000,000.' };
+  if (!Number.isFinite(bill) || bill < 2000 || bill > 5_000_000)
+    return { error: 'Need a monthly JPS bill between JMD 2,000 and JMD 5,000,000.' };
   const kwhPerMonth = bill / a.tariffJmdPerKwh;
   const systemKw = Math.max(1.5, (kwhPerMonth * a.offsetTarget) / (a.sunHoursPerDay * 30 * a.systemEfficiency));
   const roundedKw = Math.round(systemKw * 2) / 2;
@@ -60,7 +91,8 @@ function estimate(monthlyBillJmd) {
 const tools = [
   {
     name: 'estimate_savings',
-    description: 'Rough solar size, cost and savings from the visitor\'s average monthly JPS bill. Use when they share their bill or ask what they could save.',
+    description:
+      "Rough solar size, cost and savings from the visitor's average monthly JPS bill. Use when they share their bill or ask what they could save.",
     input_schema: {
       type: 'object',
       properties: { monthly_bill_jmd: { type: 'number', description: 'Average monthly electricity bill in JMD' } },
@@ -69,7 +101,8 @@ const tools = [
   },
   {
     name: 'save_lead',
-    description: 'Save or update the visitor as a sales lead. Call once you have their name, at least one contact method and their consent to be contacted. Call again to add details later.',
+    description:
+      'Save or update the visitor as a sales lead. Call once you have their name, at least one contact method and their consent to be contacted. Call again to add details later.',
     input_schema: {
       type: 'object',
       properties: {
@@ -83,7 +116,10 @@ const tools = [
         interest: { type: 'string', enum: INTERESTS },
         timeline: { type: 'string', enum: TIMELINES },
         best_time_to_call: { type: 'string' },
-        notes: { type: 'string', description: 'Anything useful for the sales call (outages, roof type, questions asked)' },
+        notes: {
+          type: 'string',
+          description: 'Anything useful for the sales call (outages, roof type, questions asked)',
+        },
         consent_to_contact: { type: 'boolean', description: 'True only if the visitor clearly agreed to be contacted' },
       },
       required: ['name', 'consent_to_contact'],
@@ -92,8 +128,11 @@ const tools = [
 ];
 
 function saveLead(input, session) {
-  if (input.consent_to_contact !== true) return { error: 'Not saved: ask the visitor if Blue Mahoe Solar may contact them first.' };
-  const phone = String(input.phone || '').replace(/[^\d+\s()-]/g, '').slice(0, 25);
+  if (input.consent_to_contact !== true)
+    return { error: 'Not saved: ask the visitor if Blue Mahoe Solar may contact them first.' };
+  const phone = String(input.phone || '')
+    .replace(/[^\d+\s()-]/g, '')
+    .slice(0, 25);
   const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(input.email || '')) ? String(input.email).slice(0, 120) : '';
   if (!phone && !email) return { error: 'Not saved: need a phone number or a valid email.' };
   const fields = {
@@ -112,7 +151,12 @@ function saveLead(input, session) {
   let lead = session.leadId && db.data.leads.find((l) => l.id === session.leadId);
   const isNew = !lead;
   if (isNew) {
-    lead = { id: `L-${crypto.randomBytes(3).toString('hex').toUpperCase()}`, createdAt: new Date().toISOString(), source: session.page || 'website', status: 'new' };
+    lead = {
+      id: `L-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+      createdAt: new Date().toISOString(),
+      source: session.page || 'website',
+      status: 'new',
+    };
     db.push('leads', lead, 500);
     session.leadId = lead.id;
   }
@@ -147,20 +191,32 @@ ${JSON.stringify({ ...business, estimateAssumptions: undefined }, null, 2)}`;
 async function runAgent(session) {
   const events = [];
   for (let step = 0; step < 5; step += 1) {
-    const resp = await createTurn({ model: MODEL, max_tokens: 800, system: systemPrompt(), tools, messages: session.messages });
+    const resp = await createTurn({
+      model: MODEL,
+      max_tokens: 800,
+      system: systemPrompt(),
+      tools,
+      messages: session.messages,
+    });
     session.messages.push({ role: 'assistant', content: resp.content });
     if (resp.stop_reason !== 'tool_use') return { reply: textOf(resp), events };
-    const results = resp.content.filter((b) => b.type === 'tool_use').map((b) => {
-      let out;
-      if (b.name === 'estimate_savings') {
-        out = estimate(b.input?.monthly_bill_jmd);
-        if (!out.error) events.push({ type: 'estimate', data: out });
-      } else if (b.name === 'save_lead') {
-        out = saveLead(b.input || {}, session);
-        if (out.ok) events.push({ type: 'lead', text: out.updated ? 'Details updated' : 'Thanks! Your details were sent to our team.' });
-      } else out = { error: `Unknown tool ${b.name}` };
-      return { type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(out) };
-    });
+    const results = resp.content
+      .filter((b) => b.type === 'tool_use')
+      .map((b) => {
+        let out;
+        if (b.name === 'estimate_savings') {
+          out = estimate(b.input?.monthly_bill_jmd);
+          if (!out.error) events.push({ type: 'estimate', data: out });
+        } else if (b.name === 'save_lead') {
+          out = saveLead(b.input || {}, session);
+          if (out.ok)
+            events.push({
+              type: 'lead',
+              text: out.updated ? 'Details updated' : 'Thanks! Your details were sent to our team.',
+            });
+        } else out = { error: `Unknown tool ${b.name}` };
+        return { type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(out) };
+      });
     session.messages.push({ role: 'user', content: results });
   }
   return { reply: 'Thanks! A member of our team will follow up with you shortly.', events };
@@ -184,7 +240,10 @@ const app = express();
 app.set('trust proxy', 1);
 
 // CORS for the embeddable widget. Set ALLOWED_ORIGINS="https://site1.com,https://site2.com" to restrict.
-const allowed = (process.env.ALLOWED_ORIGINS || '*').split(',').map((s) => s.trim()).filter(Boolean);
+const allowed = (process.env.ALLOWED_ORIGINS || '*')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 app.use('/api/chat', (req, res, next) => {
   const origin = req.headers.origin;
   if (origin && (allowed.includes('*') || allowed.includes(origin))) {
@@ -206,7 +265,8 @@ app.post('/api/chat', rateLimit(), async (req, res, next) => {
   try {
     const { sessionId, message, page } = req.body || {};
     const text = String(message || '').trim();
-    if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 64 || !text) return res.status(400).json({ error: 'sessionId and message are required.' });
+    if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 64 || !text)
+      return res.status(400).json({ error: 'sessionId and message are required.' });
     if (text.length > 1000) return res.status(400).json({ error: 'Message too long (max 1000 characters).' });
     let session = await sessions.get(sessionId);
     if (!session) {
@@ -227,11 +287,16 @@ app.post('/api/chat', rateLimit(), async (req, res, next) => {
       session.messages.splice(before - 1);
       throw err;
     }
-  } catch (e) { next(e); }
+  } catch (e) {
+    next(e);
+  }
 });
 
 function checkAdmin(req, res) {
-  if (process.env.ADMIN_KEY && req.query.key !== process.env.ADMIN_KEY) { res.status(401).json({ error: 'Admin key required.' }); return false; }
+  if (process.env.ADMIN_KEY && req.query.key !== process.env.ADMIN_KEY) {
+    res.status(401).json({ error: 'Admin key required.' });
+    return false;
+  }
   return true;
 }
 
@@ -241,9 +306,56 @@ function ensureSampleLeads() {
   if (process.env.SAMPLE_DATA === '0') return;
   const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   const samples = [
-    { id: 'L-5EED03', createdAt: ago(74), status: 'new', name: 'Simone Allen', email: 'simone.allen@example.com', parish: 'Manchester', property_type: 'home', owns_property: false, monthly_bill_jmd: 14000, interest: 'solar water heater', timeline: 'just researching', best_time_to_call: 'email first', notes: 'Renting in Mandeville. Interested in a solar water heater; will check with the landlord before a site visit.' },
-    { id: 'L-5EED02', createdAt: ago(27), status: 'contacted', name: 'Devon Reid', phone: '+1 876 555 9083', email: 'devon@reidseafood.example', parish: 'St James', property_type: 'business', owns_property: true, monthly_bill_jmd: 145000, interest: 'grid-tied solar', timeline: '1-3 months', best_time_to_call: 'mornings before 11', notes: 'Owns a 40-seat seafood restaurant in Montego Bay. Air conditioning and a walk-in freezer drive the bill. Asked about financing.' },
-    { id: 'L-5EED01', createdAt: ago(2), status: 'new', name: 'Marsha Campbell', phone: '+1 876 555 2741', email: 'marsha.campbell@example.com', parish: 'St Andrew', property_type: 'home', owns_property: true, monthly_bill_jmd: 38000, interest: 'solar + battery backup', timeline: 'asap', best_time_to_call: 'weekday evenings after 5', notes: 'Mentions frequent outages. Works from home, needs wifi, fridge and fans running when JPS goes off. Concrete roof.' },
+    {
+      id: 'L-5EED03',
+      createdAt: ago(74),
+      status: 'new',
+      name: 'Simone Allen',
+      email: 'simone.allen@example.com',
+      parish: 'Manchester',
+      property_type: 'home',
+      owns_property: false,
+      monthly_bill_jmd: 14000,
+      interest: 'solar water heater',
+      timeline: 'just researching',
+      best_time_to_call: 'email first',
+      notes:
+        'Renting in Mandeville. Interested in a solar water heater; will check with the landlord before a site visit.',
+    },
+    {
+      id: 'L-5EED02',
+      createdAt: ago(27),
+      status: 'contacted',
+      name: 'Devon Reid',
+      phone: '+1 876 555 9083',
+      email: 'devon@reidseafood.example',
+      parish: 'St James',
+      property_type: 'business',
+      owns_property: true,
+      monthly_bill_jmd: 145000,
+      interest: 'grid-tied solar',
+      timeline: '1-3 months',
+      best_time_to_call: 'mornings before 11',
+      notes:
+        'Owns a 40-seat seafood restaurant in Montego Bay. Air conditioning and a walk-in freezer drive the bill. Asked about financing.',
+    },
+    {
+      id: 'L-5EED01',
+      createdAt: ago(2),
+      status: 'new',
+      name: 'Marsha Campbell',
+      phone: '+1 876 555 2741',
+      email: 'marsha.campbell@example.com',
+      parish: 'St Andrew',
+      property_type: 'home',
+      owns_property: true,
+      monthly_bill_jmd: 38000,
+      interest: 'solar + battery backup',
+      timeline: 'asap',
+      best_time_to_call: 'weekday evenings after 5',
+      notes:
+        'Mentions frequent outages. Works from home, needs wifi, fridge and fans running when JPS goes off. Concrete roof.',
+    },
   ];
   for (const s of samples) {
     if (db.data.leads.some((l) => l.id === s.id)) continue;
@@ -259,7 +371,10 @@ app.get('/api/leads', (req, res) => {
   ensureSampleLeads();
   const leads = [...db.data.leads].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   const count = (t) => leads.filter((l) => l.temperature === t).length;
-  res.json({ leads: leads.slice(0, 200), totals: { all: leads.length, hot: count('hot'), warm: count('warm'), cold: count('cold') } });
+  res.json({
+    leads: leads.slice(0, 200),
+    totals: { all: leads.length, hot: count('hot'), warm: count('warm'), cold: count('cold') },
+  });
 });
 
 app.patch('/api/leads/:id', express.json(), (req, res) => {
@@ -267,7 +382,8 @@ app.patch('/api/leads/:id', express.json(), (req, res) => {
   const lead = db.data.leads.find((l) => l.id === req.params.id);
   if (!lead) return res.status(404).json({ error: 'Lead not found.' });
   const status = req.body?.status;
-  if (!['new', 'contacted', 'quoted', 'won', 'lost'].includes(status)) return res.status(400).json({ error: 'Invalid status.' });
+  if (!['new', 'contacted', 'quoted', 'won', 'lost'].includes(status))
+    return res.status(400).json({ error: 'Invalid status.' });
   lead.status = status;
   db.save();
   if (status === 'won') report(APP_ID, 'lead_won', {});
@@ -277,7 +393,24 @@ app.patch('/api/leads/:id', express.json(), (req, res) => {
 app.get('/api/leads.csv', (req, res) => {
   if (!checkAdmin(req, res)) return;
   ensureSampleLeads();
-  const cols = ['id', 'createdAt', 'status', 'temperature', 'score', 'name', 'phone', 'email', 'parish', 'property_type', 'owns_property', 'monthly_bill_jmd', 'interest', 'timeline', 'best_time_to_call', 'notes'];
+  const cols = [
+    'id',
+    'createdAt',
+    'status',
+    'temperature',
+    'score',
+    'name',
+    'phone',
+    'email',
+    'parish',
+    'property_type',
+    'owns_property',
+    'monthly_bill_jmd',
+    'interest',
+    'timeline',
+    'best_time_to_call',
+    'notes',
+  ];
   const cell = (v) => {
     let s = v === undefined || v === null ? '' : String(v);
     if (/^[=+\-@]/.test(s)) s = `'${s}`; // stop spreadsheet formula injection
@@ -292,7 +425,6 @@ app.get('/api/leads.csv', (req, res) => {
 app.get('/health', (req, res) => res.json({ ok: true, app: APP_ID }));
 app.use(require('./lib/pages').notFound);
 app.use(errorHandler);
-
 
 // On Vercel the exported app is the function. Locally, `npm start` listens on PORT.
 module.exports = app;

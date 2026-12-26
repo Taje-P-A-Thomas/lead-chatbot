@@ -14,19 +14,32 @@
     title: script.dataset.title || 'Blue Mahoe Solar',
     subtitle: script.dataset.subtitle || 'Usually replies instantly',
     color: /^#[0-9a-f]{3,8}$/i.test(script.dataset.color || '') ? script.dataset.color : '#1d4ed8',
-    greeting: script.dataset.greeting || "Hi! 👋 Thinking about solar? I can answer questions and give you a quick savings estimate. What's your average monthly JPS bill?",
+    greeting:
+      script.dataset.greeting ||
+      "Hi! 👋 Thinking about solar? I can answer questions and give you a quick savings estimate. What's your average monthly JPS bill?",
     open: script.dataset.open === 'true',
   };
   // Use a six-digit colour so alpha suffixes like ${cfg.color}66 stay valid.
   {
     let c = cfg.color.slice(1);
-    if (c.length === 3 || c.length === 4) c = c.slice(0, 3).split('').map((x) => x + x).join('');
-    cfg.color = `#${(c.length >= 6 ? c.slice(0, 6) : '1d4ed8')}`;
+    if (c.length === 3 || c.length === 4)
+      c = c
+        .slice(0, 3)
+        .split('')
+        .map((x) => x + x)
+        .join('');
+    cfg.color = `#${c.length >= 6 ? c.slice(0, 6) : '1d4ed8'}`;
   }
 
-  const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  const newId = () =>
+    window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   let sessionId;
-  try { sessionId = localStorage.getItem('tw-session') || newId(); localStorage.setItem('tw-session', sessionId); } catch (e) { sessionId = newId(); }
+  try {
+    sessionId = localStorage.getItem('tw-session') || newId();
+    localStorage.setItem('tw-session', sessionId);
+  } catch (e) {
+    sessionId = newId();
+  }
 
   const css = `
   .tw-btn{position:fixed;right:22px;bottom:22px;width:62px;height:62px;border-radius:50%;border:0;background:linear-gradient(135deg,${cfg.color},${cfg.color}cc);color:#fff;font-size:26px;line-height:1;box-shadow:0 10px 30px ${cfg.color}66,0 2px 6px rgba(0,0,0,.18);cursor:pointer;z-index:2147483000;transition:transform .2s cubic-bezier(.2,.8,.2,1),box-shadow .2s}
@@ -89,30 +102,56 @@
   const input = form.querySelector('input');
   const sendBtn = form.querySelector('button');
 
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = (s) =>
+    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   // Answers can use simple markdown: **bold**, "- " or "1. " lists, blank lines between paragraphs.
   // Everything is escaped first and only fixed tags are added, so no HTML from an answer ever runs.
-  const mdInline = (s) => s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+  const mdInline = (s) =>
+    s
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
   const md = (src) => {
-    let out = ''; let list = null; let para = [];
-    const flush = () => { if (para.length) { out += `<p>${para.map(mdInline).join('<br>')}</p>`; para = []; } };
-    const close = () => { if (list) { out += `</${list}>`; list = null; } };
-    for (const raw of esc(src ?? '').replace(/\r/g, '').split('\n')) {
+    let out = '';
+    let list = null;
+    let para = [];
+    const flush = () => {
+      if (para.length) {
+        out += `<p>${para.map(mdInline).join('<br>')}</p>`;
+        para = [];
+      }
+    };
+    const close = () => {
+      if (list) {
+        out += `</${list}>`;
+        list = null;
+      }
+    };
+    for (const raw of esc(src ?? '')
+      .replace(/\r/g, '')
+      .split('\n')) {
       const line = raw.trim();
       const m = line.match(/^(?:([-*•])|(\d{1,2})[.)])\s+(.+)$/);
       if (m) {
         flush();
         const tag = m[1] ? 'ul' : 'ol';
-        if (list !== tag) { close(); out += `<${tag}>`; list = tag; }
+        if (list !== tag) {
+          close();
+          out += `<${tag}>`;
+          list = tag;
+        }
         out += `<li>${mdInline(m[3])}</li>`;
         continue;
       }
       close();
-      if (!line) { flush(); continue; }
+      if (!line) {
+        flush();
+        continue;
+      }
       const h = line.match(/^#{1,6}\s+(.+)$/);
       para.push(h ? `**${h[1].replace(/\*\*/g, '')}**` : line);
     }
-    flush(); close();
+    flush();
+    close();
     return out;
   };
   const jmd = (n) => `JMD ${Number(n).toLocaleString()}`;
@@ -129,7 +168,10 @@
   function toggle(open) {
     panel.classList.toggle('open', open);
     btn.textContent = open ? '✕' : '💬';
-    if (open && !greeted) { greeted = true; add(md(cfg.greeting), 'tw-m tw-in tw-md'); }
+    if (open && !greeted) {
+      greeted = true;
+      add(md(cfg.greeting), 'tw-m tw-in tw-md');
+    }
     if (open) input.focus();
   }
   btn.addEventListener('click', () => toggle(!panel.classList.contains('open')));
@@ -140,7 +182,8 @@
     e.preventDefault();
     const text = input.value.trim();
     if (!text || busy) return;
-    busy = true; sendBtn.disabled = true;
+    busy = true;
+    sendBtn.disabled = true;
     add(esc(text), 'tw-m tw-out');
     input.value = '';
     const dots = add('<i></i><i></i><i></i>', 'tw-dots');
@@ -156,18 +199,27 @@
       (data.events || []).forEach((ev) => {
         if (ev.type === 'estimate') {
           const d = ev.data;
-          add(`<div><b>${d.estimated_system_kw} kW</b>System size</div><div><b>${jmd(d.estimated_monthly_savings_jmd)}</b>Monthly savings</div>
-            <div><b>${jmd(d.estimated_cost_jmd)}</b>Estimated cost</div><div><b>${d.estimated_payback_years} yrs</b>Payback</div><small>${esc(d.note)}</small>`, 'tw-est');
+          add(
+            `<div><b>${d.estimated_system_kw} kW</b>System size</div><div><b>${jmd(d.estimated_monthly_savings_jmd)}</b>Monthly savings</div>
+            <div><b>${jmd(d.estimated_cost_jmd)}</b>Estimated cost</div><div><b>${d.estimated_payback_years} yrs</b>Payback</div><small>${esc(d.note)}</small>`,
+            'tw-est',
+          );
         } else if (ev.type === 'lead') add(`✅ ${esc(ev.text)}`, 'tw-ev');
       });
       if (data.reply) add(md(data.reply), 'tw-m tw-in tw-md');
     } catch (err) {
       dots.remove();
-      const msg = err instanceof TypeError ? 'Could not reach the chat right now. Check your connection and try again.'
-        : err instanceof SyntaxError ? 'Something went wrong on our side. Please try again.' : err.message;
+      const msg =
+        err instanceof TypeError
+          ? 'Could not reach the chat right now. Check your connection and try again.'
+          : err instanceof SyntaxError
+            ? 'Something went wrong on our side. Please try again.'
+            : err.message;
       add(`⚠️ ${esc(msg)}`, 'tw-err');
     } finally {
-      busy = false; sendBtn.disabled = false; input.focus();
+      busy = false;
+      sendBtn.disabled = false;
+      input.focus();
     }
   });
 
