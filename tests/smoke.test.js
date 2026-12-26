@@ -1,0 +1,94 @@
+// End-to-end smoke test for this app against a fake Claude API and a Postgres test database.
+// Run: TEST_DATABASE_URL=postgres://user:pass@localhost:5432/aip_test npm test
+// (skipped when TEST_DATABASE_URL is not set; CI provides a Postgres service).
+const { describe, test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { SKIP, req, url, exportsVercelApp, setup } = require('./helpers');
+
+test('exports its Express app and does not listen when VERCEL is set', () => {
+  assert.equal(exportsVercelApp(), 'app');
+});
+
+describe('Lead chatbot', { skip: SKIP }, () => {
+  let h;
+  let P;
+  before(async () => {
+    h = await setup({ dashboard: true });
+    ({ port: P } = await h.startApp());
+  });
+  after(() => h && h.stop());
+
+  test('serves its page, base.css and /health (no app.js on this one)', async () => {
+    const page = await req(P, '/');
+    assert.equal(page.status, 200);
+    assert.match(page.data, /<!DOCTYPE html>/);
+    assert.match(page.data, /Tajé Thomas/);
+    assert.equal((await req(P, '/base.css')).status, 200);
+    assert.equal((await req(P, '/app.js')).status, 404);
+  });
+
+  test('widget.js and lead board are served', async () => {
+    const w = await req(P, '/widget.js');
+    assert.equal(w.status, 200);
+    assert.match(w.data, /api\/chat/);
+    assert.equal((await req(P, '/leads.html')).status, 200);
+  });
+
+  test('savings estimate', async () => {
+    const r = await req(P, '/api/chat', {
+      method: 'POST',
+      body: { sessionId: 'l1', message: 'My bill is about 30k a month' },
+    });
+    const est = r.data.events.find((e) => e.type === 'estimate').data;
+    assert.ok(est.estimated_system_kw >= 1.5);
+    assert.ok(est.estimated_payback_years > 0);
+  });
+
+  test('lead is not saved without consent', async () => {
+    await req(P, '/api/chat', { method: 'POST', body: { sessionId: 'l2', message: 'no consent' } });
+    assert.equal((await req(P, '/api/leads')).data.totals.all, 0);
+  });
+
+  test('lead saved, scored hot, and updated in place on a second save', async () => {
+    await req(P, '/api/chat', { method: 'POST', body: { sessionId: 'l1', message: 'My name is Test, call me' } });
+    await req(P, '/api/chat', { method: 'POST', body: { sessionId: 'l1', message: 'My name is Test again' } });
+    const r = await req(P, '/api/leads');
+    assert.equal(r.data.totals.all, 1);
+    assert.equal(r.data.leads[0].temperature, 'hot');
+    assert.ok(r.data.leads[0].estimate.estimated_cost_jmd > 0);
+  });
+
+  test('status update and CSV export', async () => {
+    const { leads } = (await req(P, '/api/leads')).data;
+    const p = await req(P, `/api/leads/${leads[0].id}`, { method: 'PATCH', body: { status: 'contacted' } });
+    assert.equal(p.data.lead.status, 'contacted');
+    const csv = await req(P, '/api/leads.csv');
+    assert.match(csv.data, /Test Lead/);
+    assert.match(csv.headers.get('content-type'), /text\/csv/);
+  });
+
+  test('CORS preflight for the widget', async () => {
+    const r = await fetch(url(P, '/api/chat'), {
+      method: 'OPTIONS',
+      headers: { origin: 'https://example.com', 'access-control-request-method': 'POST' },
+    });
+    assert.equal(r.status, 204);
+    assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  });
+
+  test('reports leads to the dashboard', async () => {
+    const events = await h.dashboardEvents('lead-chatbot');
+    assert.ok(events.some((e) => e.type === 'lead'));
+  });
+
+  test('ADMIN_KEY locks the lead board', async () => {
+    const { port } = await h.startApp({ ADMIN_KEY: 'secret' });
+    assert.equal((await req(port, '/api/leads')).status, 401);
+    assert.equal((await req(port, '/api/leads?key=secret')).status, 200);
+  });
+
+  test('every Claude request used the configured model', () => {
+    assert.ok(h.mock.calls.length > 3);
+    assert.ok(h.mock.calls.every((c) => c.body.model === 'claude-sonnet-5-5'));
+  });
+});

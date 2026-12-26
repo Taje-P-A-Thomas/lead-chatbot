@@ -1,5 +1,7 @@
 # Website Lead-Capture Chatbot
 
+![CI](https://github.com/Taje-P-A-Thomas/lead-chatbot/actions/workflows/ci.yml/badge.svg)
+
 A chat bubble any business can drop onto its website with one script tag. The demo is Blue Mahoe Solar (fictional, Jamaica): the bot answers questions, works out an estimated solar system size, cost and payback from the visitor's light bill, and saves the visitor as a scored lead (hot, warm or cold) only after they agree to be contacted. A lead board shows every lead with a CSV export.
 
 Part of Tajé Thomas's AI portfolio. Powered by Claude.
@@ -76,3 +78,8 @@ Import this repository into Vercel as a new project and leave **Root Directory**
 | **Languages** | JavaScript, HTML, CSS, SQL |
 | **Tools** | Node.js 24, Express 5, Anthropic SDK (Claude API), Neon Postgres (pg), Vercel Functions, Claude tool use, embeddable widget script, CSV export |
 | **Architecture** | One-line script embed on any website → chat widget (JavaScript) → Express 5 API on Vercel Functions → Claude with estimate and save-lead tools → scored leads in Neon Postgres → lead board with CSV export |
+
+## Checks
+
+- `npm run lint` and `npm run format:check`: ESLint and Prettier
+- `npm test`: unit tests, plus the end-to-end smoke test when `TEST_DATABASE_URL` points at an empty Postgres database (CI runs it on Postgres 16)
