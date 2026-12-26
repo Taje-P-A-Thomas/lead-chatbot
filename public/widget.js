@@ -45,13 +45,14 @@
   .tw-body{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:9px;background:linear-gradient(180deg,#f7f8fb,#f2f4f8)}
   .tw-m{max-width:85%;padding:10px 13px;border-radius:16px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;animation:tw-rise .25s cubic-bezier(.2,.8,.2,1)}
   @keyframes tw-rise{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+  .tw-md{white-space:normal}.tw-md p{margin:0 0 6px}.tw-md p:last-child,.tw-md ul:last-child,.tw-md ol:last-child{margin-bottom:0}.tw-md ul,.tw-md ol{margin:2px 0 6px;padding-left:20px}.tw-md li{margin:2px 0}.tw-md li::marker{color:${cfg.color}}
   .tw-in{background:#fff;border:1px solid #e6e8ef;align-self:flex-start;border-bottom-left-radius:5px;box-shadow:0 1px 2px rgba(15,20,36,.05)}
   .tw-out{background:${cfg.color};color:#fff;align-self:flex-end;border-bottom-right-radius:5px;box-shadow:0 4px 12px ${cfg.color}40}
   .tw-ev{align-self:center;font-size:12px;font-weight:500;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;padding:6px 12px;border-radius:999px;animation:tw-rise .3s ease}
   .tw-err{align-self:center;max-width:92%;font-size:12.5px;font-weight:500;line-height:1.45;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;padding:7px 12px;border-radius:12px;text-align:center;animation:tw-rise .3s ease}
   .tw-est{align-self:stretch;background:#fff;border:1px solid #e6e8ef;border-radius:16px;padding:14px;font-size:12.5px;color:#6b7280;display:grid;grid-template-columns:1fr 1fr;gap:10px;box-shadow:0 4px 14px rgba(15,20,36,.06);animation:tw-rise .3s ease}
   .tw-est div{background:#f8f9fc;border-radius:12px;padding:9px 10px}
-  .tw-est b{display:block;font-size:17px;color:${cfg.color};letter-spacing:-.02em}.tw-est small{grid-column:1/-1;color:#7a8397;line-height:1.4}
+  .tw-est b{display:block;font-size:17px;color:${cfg.color};letter-spacing:-.02em}.tw-est small{grid-column:1/-1;color:#5f6880;line-height:1.4}
   .tw-dots{align-self:flex-start;display:flex;gap:4px;padding:12px 14px;background:#fff;border:1px solid #e6e8ef;border-radius:16px;border-bottom-left-radius:5px}
   .tw-dots i{width:7px;height:7px;border-radius:50%;background:#a3aab8;animation:tw-blink 1.2s infinite}
   .tw-dots i:nth-child(2){animation-delay:.2s}.tw-dots i:nth-child(3){animation-delay:.4s}
@@ -61,7 +62,7 @@
   .tw-form input:focus{border-color:${cfg.color};box-shadow:0 0 0 4px ${cfg.color}26;background:#fff}
   .tw-form button{border:0;background:${cfg.color};color:#fff;border-radius:999px;padding:0 18px;font-weight:600;cursor:pointer;font-size:14px}
   .tw-form button:disabled{opacity:.5}
-  .tw-foot{text-align:center;font-size:11px;color:#a3aab8;padding:0 0 10px;background:#fff}
+  .tw-foot{text-align:center;font-size:11px;color:#5f6880;padding:0 0 10px;background:#fff}
   @media (prefers-reduced-motion:reduce){.tw-btn::after,.tw-panel.open,.tw-m,.tw-dots i{animation:none}}`;
   const style = document.createElement('style');
   style.textContent = css;
@@ -89,7 +90,31 @@
   const sendBtn = form.querySelector('button');
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmt = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // Answers can use simple markdown: **bold**, "- " or "1. " lists, blank lines between paragraphs.
+  // Everything is escaped first and only fixed tags are added, so no HTML from an answer ever runs.
+  const mdInline = (s) => s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+  const md = (src) => {
+    let out = ''; let list = null; let para = [];
+    const flush = () => { if (para.length) { out += `<p>${para.map(mdInline).join('<br>')}</p>`; para = []; } };
+    const close = () => { if (list) { out += `</${list}>`; list = null; } };
+    for (const raw of esc(src ?? '').replace(/\r/g, '').split('\n')) {
+      const line = raw.trim();
+      const m = line.match(/^(?:([-*•])|(\d{1,2})[.)])\s+(.+)$/);
+      if (m) {
+        flush();
+        const tag = m[1] ? 'ul' : 'ol';
+        if (list !== tag) { close(); out += `<${tag}>`; list = tag; }
+        out += `<li>${mdInline(m[3])}</li>`;
+        continue;
+      }
+      close();
+      if (!line) { flush(); continue; }
+      const h = line.match(/^#{1,6}\s+(.+)$/);
+      para.push(h ? `**${h[1].replace(/\*\*/g, '')}**` : line);
+    }
+    flush(); close();
+    return out;
+  };
   const jmd = (n) => `JMD ${Number(n).toLocaleString()}`;
   function add(html, cls) {
     const el = document.createElement('div');
@@ -104,7 +129,7 @@
   function toggle(open) {
     panel.classList.toggle('open', open);
     btn.textContent = open ? '✕' : '💬';
-    if (open && !greeted) { greeted = true; add(fmt(cfg.greeting), 'tw-m tw-in'); }
+    if (open && !greeted) { greeted = true; add(md(cfg.greeting), 'tw-m tw-in tw-md'); }
     if (open) input.focus();
   }
   btn.addEventListener('click', () => toggle(!panel.classList.contains('open')));
@@ -135,7 +160,7 @@
             <div><b>${jmd(d.estimated_cost_jmd)}</b>Estimated cost</div><div><b>${d.estimated_payback_years} yrs</b>Payback</div><small>${esc(d.note)}</small>`, 'tw-est');
         } else if (ev.type === 'lead') add(`✅ ${esc(ev.text)}`, 'tw-ev');
       });
-      if (data.reply) add(fmt(data.reply), 'tw-m tw-in');
+      if (data.reply) add(md(data.reply), 'tw-m tw-in tw-md');
     } catch (err) {
       dots.remove();
       const msg = err instanceof TypeError ? 'Could not reach the chat right now. Check your connection and try again.'

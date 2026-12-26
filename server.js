@@ -5,7 +5,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const business = require('./business.json');
-const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, isLive, createTurn } = require('./lib/claude');
+const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, createTurn } = require('./lib/claude');
 useDemo(require('./demo'));
 const { createStore, createSessions, dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
@@ -13,7 +13,8 @@ const { report } = require('./lib/dashboard');
 
 const APP_ID = 'lead-chatbot';
 const PORT = process.env.PORT || 3004;
-const db = createStore('leads', { leads: [] });
+// Leads visitors create clear at midnight (Jamaica time); the three sample leads stay.
+const db = createStore('leads', { leads: [] }, { daily: ['leads'] });
 const sessions = createSessions(APP_ID); // sessionId -> { messages, page, leadId, lastSeen }, saved in Postgres
 
 // ---------- Scoring & estimates ----------
@@ -234,10 +235,10 @@ function checkAdmin(req, res) {
   return true;
 }
 
-// In sample mode (no API key) the lead board starts with three realistic leads instead of an empty
-// table, so the board, scores and Export CSV all show something. Fixed ids keep it idempotent.
+// The lead board always holds three realistic sample leads (sample: true), so the board, scores and
+// Export CSV show something on a first visit. Fixed ids keep it idempotent. SAMPLE_DATA=0 turns it off.
 function ensureSampleLeads() {
-  if (isLive() || db.data.leads.length) return;
+  if (process.env.SAMPLE_DATA === '0') return;
   const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   const samples = [
     { id: 'L-5EED03', createdAt: ago(74), status: 'new', name: 'Simone Allen', email: 'simone.allen@example.com', parish: 'Manchester', property_type: 'home', owns_property: false, monthly_bill_jmd: 14000, interest: 'solar water heater', timeline: 'just researching', best_time_to_call: 'email first', notes: 'Renting in Mandeville. Interested in a solar water heater; will check with the landlord before a site visit.' },
@@ -245,6 +246,7 @@ function ensureSampleLeads() {
     { id: 'L-5EED01', createdAt: ago(2), status: 'new', name: 'Marsha Campbell', phone: '+1 876 555 2741', email: 'marsha.campbell@example.com', parish: 'St Andrew', property_type: 'home', owns_property: true, monthly_bill_jmd: 38000, interest: 'solar + battery backup', timeline: 'asap', best_time_to_call: 'weekday evenings after 5', notes: 'Mentions frequent outages. Works from home, needs wifi, fridge and fans running when JPS goes off. Concrete roof.' },
   ];
   for (const s of samples) {
+    if (db.data.leads.some((l) => l.id === s.id)) continue;
     const lead = { phone: '', email: '', source: 'website (sample lead)', sample: true, ...s, updatedAt: s.createdAt };
     lead.estimate = estimate(lead.monthly_bill_jmd);
     Object.assign(lead, scoreLead(lead));
@@ -255,7 +257,7 @@ function ensureSampleLeads() {
 app.get('/api/leads', (req, res) => {
   if (!checkAdmin(req, res)) return;
   ensureSampleLeads();
-  const leads = db.data.leads;
+  const leads = [...db.data.leads].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   const count = (t) => leads.filter((l) => l.temperature === t).length;
   res.json({ leads: leads.slice(0, 200), totals: { all: leads.length, hot: count('hot'), warm: count('warm'), cold: count('cold') } });
 });

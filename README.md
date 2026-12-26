@@ -24,6 +24,8 @@ To put the widget on another site, add:
 ```
 
 Then set `ALLOWED_ORIGINS` to that site's address.
+- Bot answers show bullet lists and bold properly, built safely (escaped first, fixed tags only).
+- The lead board always shows three sample leads; leads from visitors clear at midnight (Jamaica time).
 
 ## Demo mode and shared interface
 
