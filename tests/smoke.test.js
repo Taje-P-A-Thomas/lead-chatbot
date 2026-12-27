@@ -83,8 +83,13 @@ describe('Lead chatbot', { skip: SKIP }, () => {
 
   test('ADMIN_KEY locks the lead board', async () => {
     const { port } = await h.startApp({ ADMIN_KEY: 'secret' });
+    const owner = { headers: { 'x-owner-key': 'secret' } };
     assert.equal((await req(port, '/api/leads')).status, 401);
-    assert.equal((await req(port, '/api/leads?key=secret')).status, 200);
+    assert.equal((await req(port, '/api/leads?key=secret')).status, 401, 'a key in the address is not accepted');
+    assert.equal((await req(port, '/api/leads', { headers: { 'x-owner-key': 'wrong' } })).status, 401);
+    assert.equal((await req(port, '/api/leads', owner)).status, 200);
+    assert.equal((await req(port, '/api/leads.csv', owner)).status, 200);
+    assert.equal((await req(port, '/api/leads/L-5EED03', { method: 'PATCH', body: { status: 'won' } })).status, 401);
   });
 
   test('every Claude request used the configured model', () => {

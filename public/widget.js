@@ -8,7 +8,9 @@
   if (window.__tajeWidget) return;
   window.__tajeWidget = true;
 
-  const script = document.currentScript || document.querySelector('script[src*="widget.js"]');
+  const script = /** @type {HTMLScriptElement} */ (
+    document.currentScript || document.querySelector('script[src*="widget.js"]')
+  );
   const base = new URL(script.src, location.href).origin;
   const cfg = {
     title: script.dataset.title || 'Blue Mahoe Solar',

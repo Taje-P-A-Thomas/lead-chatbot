@@ -5,10 +5,11 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const business = require('./business.json');
-const { MODEL, getClient, textOf, errorHandler, useDemo, aiStatus, createTurn } = require('./lib/claude');
+const { MODEL, textOf, errorHandler, useDemo, aiStatus, createTurn } = require('./lib/claude');
 useDemo(require('./demo'));
 const { createStore, createSessions, dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
+const { requireOwner } = require('./lib/owner-key');
 const { report } = require('./lib/dashboard');
 
 const APP_ID = 'lead-chatbot';
@@ -292,14 +293,6 @@ app.post('/api/chat', rateLimit(), async (req, res, next) => {
   }
 });
 
-function checkAdmin(req, res) {
-  if (process.env.ADMIN_KEY && req.query.key !== process.env.ADMIN_KEY) {
-    res.status(401).json({ error: 'Admin key required.' });
-    return false;
-  }
-  return true;
-}
-
 // The lead board always holds three realistic sample leads (sample: true), so the board, scores and
 // Export CSV show something on a first visit. Fixed ids keep it idempotent. SAMPLE_DATA=0 turns it off.
 function ensureSampleLeads() {
@@ -359,6 +352,7 @@ function ensureSampleLeads() {
   ];
   for (const s of samples) {
     if (db.data.leads.some((l) => l.id === s.id)) continue;
+    /** @type {Record<string, any>} */
     const lead = { phone: '', email: '', source: 'website (sample lead)', sample: true, ...s, updatedAt: s.createdAt };
     lead.estimate = estimate(lead.monthly_bill_jmd);
     Object.assign(lead, scoreLead(lead));
@@ -366,8 +360,7 @@ function ensureSampleLeads() {
   }
 }
 
-app.get('/api/leads', (req, res) => {
-  if (!checkAdmin(req, res)) return;
+app.get('/api/leads', requireOwner, (req, res) => {
   ensureSampleLeads();
   const leads = [...db.data.leads].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   const count = (t) => leads.filter((l) => l.temperature === t).length;
@@ -377,8 +370,7 @@ app.get('/api/leads', (req, res) => {
   });
 });
 
-app.patch('/api/leads/:id', express.json(), (req, res) => {
-  if (!checkAdmin(req, res)) return;
+app.patch('/api/leads/:id', requireOwner, express.json(), (req, res) => {
   const lead = db.data.leads.find((l) => l.id === req.params.id);
   if (!lead) return res.status(404).json({ error: 'Lead not found.' });
   const status = req.body?.status;
@@ -390,8 +382,7 @@ app.patch('/api/leads/:id', express.json(), (req, res) => {
   res.json({ lead });
 });
 
-app.get('/api/leads.csv', (req, res) => {
-  if (!checkAdmin(req, res)) return;
+app.get('/api/leads.csv', requireOwner, (req, res) => {
   ensureSampleLeads();
   const cols = [
     'id',

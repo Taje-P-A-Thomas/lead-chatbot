@@ -1,6 +1,17 @@
-const key = new URLSearchParams(location.search).get('key') || '';
-const q = key ? `?key=${encodeURIComponent(key)}` : '';
-document.getElementById('csv').href = `/api/leads.csv${q}`;
+// If the owner set ADMIN_KEY, the board asks for the key once and sends it in a header
+// (public/owner-key.js keeps it for this tab only).
+document.getElementById('csv').addEventListener('click', async (e) => {
+  if (!ownerKey.get()) return; // no key needed: the plain link downloads the file
+  e.preventDefault();
+  const res = await fetch('/api/leads.csv', { headers: ownerKey.headers() });
+  if (!res.ok) return load();
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'leads.csv' });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 
 const esc = (s) =>
   String(s ?? '').replace(
@@ -11,11 +22,17 @@ const jmd = (n) => (n ? `JMD ${Number(n).toLocaleString()}` : '');
 const STATUSES = ['new', 'contacted', 'quoted', 'won', 'lost'];
 
 async function load() {
-  const res = await fetch(`/api/leads${q}`);
+  const res = await fetch('/api/leads', { headers: ownerKey.headers() });
   const data = await res.json();
   const rows = document.getElementById('rows');
+  if (res.status === 401) {
+    if (rows.querySelector('.owner-key-form')) return; // the owner may be typing the key
+    rows.innerHTML = '<tr><td colspan="6"><div id="ownerKeyCell"></div></td></tr>';
+    ownerKey.showForm(document.getElementById('ownerKeyCell'), Boolean(ownerKey.get()), load);
+    return;
+  }
   if (!res.ok) {
-    rows.innerHTML = `<tr><td colspan="6" class="error-banner">${esc(data.error)} Add ?key=YOUR_ADMIN_KEY to the address.</td></tr>`;
+    rows.innerHTML = `<tr><td colspan="6" class="error-banner">${esc(data.error)}</td></tr>`;
     return;
   }
   document.getElementById('kAll').textContent = data.totals.all;
@@ -43,12 +60,13 @@ async function load() {
 }
 
 document.getElementById('rows').addEventListener('change', async (e) => {
-  const id = e.target.dataset?.id;
+  const target = /** @type {HTMLSelectElement} */ (e.target);
+  const id = target.dataset?.id;
   if (!id) return;
-  await fetch(`/api/leads/${encodeURIComponent(id)}${q}`, {
+  await fetch(`/api/leads/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ status: e.target.value }),
+    headers: ownerKey.headers({ 'content-type': 'application/json' }),
+    body: JSON.stringify({ status: target.value }),
   });
 });
 
