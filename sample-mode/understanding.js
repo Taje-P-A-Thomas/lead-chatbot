@@ -1,5 +1,6 @@
 // Reading what a visitor types to the lead chatbot in sample mode: phone, email, electricity bill,
 // property, parish, ownership, interest, timeline, name and best time to call.
+/** @param {unknown} s */
 const cap = (s) => String(s).replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 // ---------- reading the visitor ----------
@@ -7,22 +8,31 @@ const PHONE_RX = /(\+?1[\s.-]?)?\(?876\)?[\s.-]?\d{3}[\s.-]?\d{4}|\b\d{3}[\s.-]\
 
 const EMAIL_RX = /[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[a-z]{2,}/i;
 
+/** A phone number in the message, or "". @param {string} t */
 function parsePhone(t) {
   const m = PHONE_RX.exec(t);
   return m ? m[0].trim() : '';
 }
 
+/** An email address in the message, or "". @param {string} t */
 function parseEmail(t) {
   const m = EMAIL_RX.exec(t);
   return m ? m[0].replace(/[.,]$/, '') : '';
 }
 
+/**
+ * A monthly JPS bill in JMD (2,000 to 5,000,000), or null.
+ * @param {string} text
+ * @param {boolean} askedForBill  true when we just asked for the bill (a bare "30" then means 30,000)
+ * @returns {number | null}
+ */
 function parseBill(text, askedForBill) {
   const t = String(text).toLowerCase().replace(PHONE_RX, ' ').replace(EMAIL_RX, ' ');
   const billish =
     askedForBill ||
     /\d\s*(k|thousand|grand)\b|bill|jps|light bill|electric|pay|paying|spend|month|\bjmd\b|j\$|\$/.test(t);
   let m = /(\d+(?:\.\d+)?)\s*(k|thousand|grand)\b/.exec(t);
+  /** @type {number | null} */
   let n = null;
   if (m) n = Number(m[1]) * 1000;
   if (n === null) {
@@ -41,6 +51,7 @@ function parseBill(text, askedForBill) {
   return n >= 2000 && n <= 5_000_000 ? n : null;
 }
 
+/** "home", "business", "farm" or "". @param {string} t */
 function parseProperty(t) {
   t = t.toLowerCase();
   if (/\bfarm|greenhouse|poultry|chicken|pig|livestock|irrigation|crops?\b/.test(t)) return 'farm';
@@ -75,6 +86,7 @@ const PLACES = [
   [/st\.? ?thomas|saint thomas|morant bay|yallahs/, 'St Thomas'],
 ];
 
+/** The parish (or country, when abroad) named, or "". @param {string} t */
 function parseParish(t) {
   t = t.toLowerCase();
   for (const [rx, name] of PLACES) if (rx.test(t)) return name;
@@ -85,6 +97,12 @@ function parseParish(t) {
   return abroad ? cap(abroad[1]) : '';
 }
 
+/**
+ * Whether they own the property: true, false, or null when the message doesn't say.
+ * @param {string} t
+ * @param {boolean} askedOwns
+ * @returns {boolean | null}
+ */
 function parseOwns(t, askedOwns) {
   t = t.toLowerCase();
   if (/\b(rent|renting|tenant|lease|leasing|landlord)\b|don'?t own|do not own/.test(t)) return false;
@@ -94,6 +112,7 @@ function parseOwns(t, askedOwns) {
   return null;
 }
 
+/** One of the products, or "". @param {string} t */
 function parseInterest(t) {
   t = t.toLowerCase();
   if (/water heater|hot water|heater/.test(t)) return 'solar water heater';
@@ -108,6 +127,7 @@ function parseInterest(t) {
   return '';
 }
 
+/** "asap", "1-3 months", "3-6 months", "just researching" or "". @param {string} t @param {boolean} askedTimeline */
 function parseTimeline(t, askedTimeline) {
   t = t.toLowerCase();
   if (
@@ -136,7 +156,9 @@ const NOT_NAMES = new Set(
   ),
 );
 
+/** Up to two words of a name, stopping at a word that is not a name. @param {unknown} raw */
 function cleanName(raw) {
+  /** @type {string[]} */
   const out = [];
   for (const w of String(raw)
     .replace(/[^A-Za-z' -]/g, ' ')
@@ -149,6 +171,11 @@ function cleanName(raw) {
   return out.length ? cap(out.join(' ').toLowerCase()) : '';
 }
 
+/**
+ * The visitor's name, if the message gives one.
+ * @param {string} text
+ * @param {boolean} askedForName
+ */
 function parseName(text, askedForName) {
   let m = /\b(?:my name is|my name's|name is|name's|the name is|call me)\s+([A-Za-z][A-Za-z' -]{1,40})/i.exec(text);
   if (m) {
@@ -174,6 +201,7 @@ function parseName(text, askedForName) {
   return '';
 }
 
+/** When they'd like a call ("mornings", "after 5"...), or "". @param {string} t */
 function parseBestTime(t) {
   t = t.toLowerCase();
   const m =

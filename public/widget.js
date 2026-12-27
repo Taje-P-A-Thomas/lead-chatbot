@@ -15,7 +15,10 @@
   const cfg = {
     title: script.dataset.title || 'Blue Mahoe Solar',
     subtitle: script.dataset.subtitle || 'Usually replies instantly',
-    color: /^#[0-9a-f]{3,8}$/i.test(script.dataset.color || '') ? script.dataset.color : '#1d4ed8',
+    // The test passes only for a colour the page gave.
+    color: /^#[0-9a-f]{3,8}$/i.test(script.dataset.color || '')
+      ? /** @type {string} */ (script.dataset.color)
+      : '#1d4ed8',
     greeting:
       script.dataset.greeting ||
       "Hi! 👋 Thinking about solar? I can answer questions and give you a quick savings estimate. What's your average monthly JPS bill?",
@@ -35,6 +38,7 @@
 
   const newId = () =>
     window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  /** @type {string} */
   let sessionId;
   try {
     sessionId = localStorage.getItem('tw-session') || newId();
@@ -94,27 +98,39 @@
     <div class="tw-body"></div>
     <form class="tw-form"><input maxlength="1000" placeholder="Type your message..." aria-label="Message"><button>Send</button></form>
     <div class="tw-foot">AI assistant · Powered by Claude</div>`;
-  panel.querySelector('strong').textContent = cfg.title;
-  panel.querySelector('.tw-head span').textContent = cfg.subtitle;
+  // Everything queried from the panel below was written into it just above.
+  /** @type {HTMLElement} */ (panel.querySelector('strong')).textContent = cfg.title;
+  /** @type {HTMLElement} */ (panel.querySelector('.tw-head span')).textContent = cfg.subtitle;
   document.body.appendChild(btn);
   document.body.appendChild(panel);
 
-  const body = panel.querySelector('.tw-body');
-  const form = panel.querySelector('form');
-  const input = form.querySelector('input');
-  const sendBtn = form.querySelector('button');
+  const body = /** @type {HTMLElement} */ (panel.querySelector('.tw-body'));
+  const form = /** @type {HTMLFormElement} */ (panel.querySelector('form'));
+  const input = /** @type {HTMLInputElement} */ (form.querySelector('input'));
+  const sendBtn = /** @type {HTMLButtonElement} */ (form.querySelector('button'));
 
+  /** @param {unknown} s */
   const esc = (s) =>
-    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    String(s).replace(
+      /[&<>"']/g,
+      (c) =>
+        /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+          c
+        ],
+    );
   // Answers can use simple markdown: **bold**, "- " or "1. " lists, blank lines between paragraphs.
   // Everything is escaped first and only fixed tags are added, so no HTML from an answer ever runs.
+  /** @param {string} s */
   const mdInline = (s) =>
     s
       .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+  /** @param {string | null | undefined} src */
   const md = (src) => {
     let out = '';
+    /** @type {'ul' | 'ol' | null} */
     let list = null;
+    /** @type {string[]} */
     let para = [];
     const flush = () => {
       if (para.length) {
@@ -156,7 +172,9 @@
     close();
     return out;
   };
+  /** @param {unknown} n */
   const jmd = (n) => `JMD ${Number(n).toLocaleString()}`;
+  /** @param {string} html @param {string} cls */
   function add(html, cls) {
     const el = document.createElement('div');
     el.className = cls;
@@ -167,6 +185,7 @@
   }
 
   let greeted = false;
+  /** @param {boolean} open */
   function toggle(open) {
     panel.classList.toggle('open', open);
     btn.textContent = open ? '✕' : '💬';
@@ -177,7 +196,7 @@
     if (open) input.focus();
   }
   btn.addEventListener('click', () => toggle(!panel.classList.contains('open')));
-  panel.querySelector('.tw-x').addEventListener('click', () => toggle(false));
+  /** @type {HTMLElement} */ (panel.querySelector('.tw-x')).addEventListener('click', () => toggle(false));
 
   let busy = false;
   form.addEventListener('submit', async (e) => {
@@ -195,6 +214,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ sessionId, message: text, page: location.href }),
       });
+      /** @type {{ reply?: string, events?: LeadChatEvent[], error?: string }} */
       const data = await res.json();
       dots.remove();
       if (!res.ok) throw new Error(data.error || 'Something went wrong.');
@@ -216,7 +236,7 @@
           ? 'Could not reach the chat right now. Check your connection and try again.'
           : err instanceof SyntaxError
             ? 'Something went wrong on our side. Please try again.'
-            : err.message;
+            : /** @type {Error} */ (err).message;
       add(`⚠️ ${esc(msg)}`, 'tw-err');
     } finally {
       busy = false;

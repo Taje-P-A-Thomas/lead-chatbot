@@ -10,7 +10,9 @@ test('exports its Express app and does not listen when VERCEL is set', () => {
 });
 
 describe('Lead chatbot', { skip: SKIP }, () => {
+  /** @type {Awaited<ReturnType<typeof setup>>} */
   let h;
+  /** @type {number} */
   let P;
   before(async () => {
     h = await setup({ dashboard: true });
@@ -39,7 +41,7 @@ describe('Lead chatbot', { skip: SKIP }, () => {
       method: 'POST',
       body: { sessionId: 'l1', message: 'My bill is about 30k a month' },
     });
-    const est = r.data.events.find((e) => e.type === 'estimate').data;
+    const est = r.data.events.find((/** @type {{ type: string }} */ e) => e.type === 'estimate').data;
     assert.ok(est.estimated_system_kw >= 1.5);
     assert.ok(est.estimated_payback_years > 0);
   });
@@ -64,7 +66,7 @@ describe('Lead chatbot', { skip: SKIP }, () => {
     assert.equal(p.data.lead.status, 'contacted');
     const csv = await req(P, '/api/leads.csv');
     assert.match(csv.data, /Test Lead/);
-    assert.match(csv.headers.get('content-type'), /text\/csv/);
+    assert.match(String(csv.headers.get('content-type')), /text\/csv/);
   });
 
   test('CORS preflight for the widget', async () => {

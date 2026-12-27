@@ -15,7 +15,8 @@ const { report } = require('./lib/dashboard');
 const APP_ID = 'lead-chatbot';
 const PORT = process.env.PORT || 3004;
 // Leads visitors create clear at midnight (Jamaica time); the three sample leads stay.
-const db = createStore('leads', { leads: [] }, { daily: ['leads'] });
+const db = createStore('leads', /** @type {LeadsData} */ ({ leads: [] }), { daily: ['leads'] });
+/** @type {Sessions<LeadChatSession>} */
 const sessions = createSessions(APP_ID); // sessionId -> { messages, page, leadId, lastSeen }, saved in Postgres
 
 // ---------- Scoring & estimates ----------
@@ -23,8 +24,14 @@ const TIMELINES = ['asap', '1-3 months', '3-6 months', 'just researching'];
 const PROPERTY = ['home', 'business', 'farm', 'other'];
 const INTERESTS = ['grid-tied solar', 'solar + battery backup', 'solar water heater', 'not sure'];
 
+/**
+ * A 0-100 score, a temperature and the reasons for it.
+ * @param {Partial<Lead>} l
+ * @returns {{ score: number, temperature: 'hot' | 'warm' | 'cold', reasons: string[] }}
+ */
 function scoreLead(l) {
   let score = 0;
+  /** @type {string[]} */
   const reasons = [];
   const bill = Number(l.monthly_bill_jmd) || 0;
   if (bill >= 40000) {
@@ -67,6 +74,10 @@ function scoreLead(l) {
   return { score, temperature: score >= 60 ? 'hot' : score >= 35 ? 'warm' : 'cold', reasons };
 }
 
+/**
+ * @param {unknown} monthlyBillJmd
+ * @returns {EstimateResult}
+ */
 function estimate(monthlyBillJmd) {
   const a = business.estimateAssumptions;
   const bill = Number(monthlyBillJmd);
@@ -77,6 +88,7 @@ function estimate(monthlyBillJmd) {
   const roundedKw = Math.round(systemKw * 2) / 2;
   const cost = roundedKw * a.installedCostJmdPerKw;
   const monthlySavings = bill * a.offsetTarget;
+  /** @param {number} n @param {number} to */
   const round = (n, to) => Math.round(n / to) * to;
   return {
     estimated_system_kw: roundedKw,
@@ -89,6 +101,13 @@ function estimate(monthlyBillJmd) {
 }
 
 // ---------- Tools ----------
+/**
+ * What Claude sends to save_lead (its input_schema below).
+ * @typedef {{ name: string, consent_to_contact: boolean, phone?: string, email?: string, parish?: string,
+ *   property_type?: string, owns_property?: boolean, monthly_bill_jmd?: number, interest?: string,
+ *   timeline?: string, best_time_to_call?: string, notes?: string }} SaveLeadInput
+ */
+/** @type {ClaudeTool[]} */
 const tools = [
   {
     name: 'estimate_savings',
@@ -128,6 +147,11 @@ const tools = [
   },
 ];
 
+/**
+ * Save or update this chat's lead (only with the visitor's consent and a way to reach them).
+ * @param {SaveLeadInput} input
+ * @param {LeadChatSession} session
+ */
 function saveLead(input, session) {
   if (input.consent_to_contact !== true)
     return { error: 'Not saved: ask the visitor if Blue Mahoe Solar may contact them first.' };
@@ -141,17 +165,17 @@ function saveLead(input, session) {
     phone,
     email,
     parish: String(input.parish || '').slice(0, 40),
-    property_type: PROPERTY.includes(input.property_type) ? input.property_type : '',
+    property_type: input.property_type && PROPERTY.includes(input.property_type) ? input.property_type : '',
     owns_property: typeof input.owns_property === 'boolean' ? input.owns_property : null,
     monthly_bill_jmd: Number(input.monthly_bill_jmd) || null,
-    interest: INTERESTS.includes(input.interest) ? input.interest : '',
-    timeline: TIMELINES.includes(input.timeline) ? input.timeline : '',
+    interest: input.interest && INTERESTS.includes(input.interest) ? input.interest : '',
+    timeline: input.timeline && TIMELINES.includes(input.timeline) ? input.timeline : '',
     best_time_to_call: String(input.best_time_to_call || '').slice(0, 60),
     notes: String(input.notes || '').slice(0, 600),
   };
-  let lead = session.leadId && db.data.leads.find((l) => l.id === session.leadId);
+  let lead = session.leadId ? db.data.leads.find((l) => l.id === session.leadId) : undefined;
   const isNew = !lead;
-  if (isNew) {
+  if (!lead) {
     lead = {
       id: `L-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
       createdAt: new Date().toISOString(),
@@ -161,7 +185,7 @@ function saveLead(input, session) {
     db.push('leads', lead, 500);
     session.leadId = lead.id;
   }
-  for (const [k, v] of Object.entries(fields)) if (v !== '' && v !== null) lead[k] = v;
+  for (const [k, v] of Object.entries(fields)) if (v !== '' && v !== null) Object.assign(lead, { [k]: v });
   if (lead.monthly_bill_jmd) lead.estimate = estimate(lead.monthly_bill_jmd);
   Object.assign(lead, scoreLead(lead), { updatedAt: new Date().toISOString() });
   db.save();
@@ -189,7 +213,13 @@ BUSINESS INFO
 ${JSON.stringify({ ...business, estimateAssumptions: undefined }, null, 2)}`;
 }
 
+/**
+ * Let Claude answer the visitor's newest message, running its tool calls (up to five steps).
+ * @param {LeadChatSession} session
+ * @returns {Promise<{ reply: string, events: LeadChatEvent[] }>}
+ */
 async function runAgent(session) {
+  /** @type {LeadChatEvent[]} */
   const events = [];
   for (let step = 0; step < 5; step += 1) {
     const resp = await createTurn({
@@ -201,15 +231,17 @@ async function runAgent(session) {
     });
     session.messages.push({ role: 'assistant', content: resp.content });
     if (resp.stop_reason !== 'tool_use') return { reply: textOf(resp), events };
+    /** @type {ClaudeContentBlockParam[]} */
     const results = resp.content
-      .filter((b) => b.type === 'tool_use')
+      .flatMap((b) => (b.type === 'tool_use' ? [b] : []))
       .map((b) => {
         let out;
         if (b.name === 'estimate_savings') {
-          out = estimate(b.input?.monthly_bill_jmd);
-          if (!out.error) events.push({ type: 'estimate', data: out });
+          const est = estimate(/** @type {{ monthly_bill_jmd?: number } | undefined} */ (b.input)?.monthly_bill_jmd);
+          out = est;
+          if (!('error' in est)) events.push({ type: 'estimate', data: est });
         } else if (b.name === 'save_lead') {
-          out = saveLead(b.input || {}, session);
+          out = saveLead(/** @type {SaveLeadInput} */ (b.input || {}), session);
           if (out.ok)
             events.push({
               type: 'lead',
@@ -223,6 +255,11 @@ async function runAgent(session) {
   return { reply: 'Thanks! A member of our team will follow up with you shortly.', events };
 }
 
+/**
+ * Keep the chat to its last `max` messages, starting on a visitor message.
+ * @param {ClaudeMessageParam[]} messages
+ * @param {number} [max]
+ */
 function trimHistory(messages, max = 40) {
   if (messages.length <= max) return;
   messages.splice(0, messages.length - max);
@@ -264,6 +301,7 @@ app.use(dataMiddleware());
 
 app.post('/api/chat', rateLimit(), async (req, res, next) => {
   try {
+    /** @type {{ sessionId?: string, message?: string, page?: string }} the widget's request */
     const { sessionId, message, page } = req.body || {};
     const text = String(message || '').trim();
     if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 64 || !text)
@@ -297,6 +335,7 @@ app.post('/api/chat', rateLimit(), async (req, res, next) => {
 // Export CSV show something on a first visit. Fixed ids keep it idempotent. SAMPLE_DATA=0 turns it off.
 function ensureSampleLeads() {
   if (process.env.SAMPLE_DATA === '0') return;
+  /** @param {number} h  hours */
   const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   const samples = [
     {
@@ -352,8 +391,9 @@ function ensureSampleLeads() {
   ];
   for (const s of samples) {
     if (db.data.leads.some((l) => l.id === s.id)) continue;
-    /** @type {Record<string, any>} */
-    const lead = { phone: '', email: '', source: 'website (sample lead)', sample: true, ...s, updatedAt: s.createdAt };
+    // Every sample has its own email; the phone stays empty where a sample has none.
+    /** @type {Lead} */
+    const lead = { phone: '', source: 'website (sample lead)', sample: true, ...s, updatedAt: s.createdAt };
     lead.estimate = estimate(lead.monthly_bill_jmd);
     Object.assign(lead, scoreLead(lead));
     db.push('leads', lead, 500);
@@ -363,6 +403,7 @@ function ensureSampleLeads() {
 app.get('/api/leads', requireOwner, (req, res) => {
   ensureSampleLeads();
   const leads = [...db.data.leads].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  /** @param {string} t */
   const count = (t) => leads.filter((l) => l.temperature === t).length;
   res.json({
     leads: leads.slice(0, 200),
@@ -384,6 +425,7 @@ app.patch('/api/leads/:id', requireOwner, express.json(), (req, res) => {
 
 app.get('/api/leads.csv', requireOwner, (req, res) => {
   ensureSampleLeads();
+  /** @type {(keyof Lead)[]} */
   const cols = [
     'id',
     'createdAt',
@@ -402,6 +444,7 @@ app.get('/api/leads.csv', requireOwner, (req, res) => {
     'best_time_to_call',
     'notes',
   ];
+  /** @param {unknown} v */
   const cell = (v) => {
     let s = v === undefined || v === null ? '' : String(v);
     if (/^[=+\-@]/.test(s)) s = `'${s}`; // stop spreadsheet formula injection

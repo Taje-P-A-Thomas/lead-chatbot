@@ -18,7 +18,13 @@ const {
   parseBestTime,
 } = require('./sample-mode/understanding');
 
+/** @param {unknown} n */
 const jmd = (n) => `JMD ${Math.round(Number(n)).toLocaleString('en-US')}`;
+/**
+ * A JSON string (or an object) parsed; {} when it isn't valid.
+ * @param {unknown} s
+ * @returns {unknown}
+ */
 const safeJson = (s) => {
   try {
     return (typeof s === 'string' ? JSON.parse(s) : s) || {};
@@ -26,24 +32,48 @@ const safeJson = (s) => {
     return {};
   }
 };
+/** @param {unknown} s */
 const hash = (s) => {
   let h = 0;
   for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0;
   return h;
 };
+/**
+ * @template T
+ * @param {T[]} arr
+ * @param {number} seed
+ */
 const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];
 
+/**
+ * The text of a message's content (a string or a list of blocks).
+ * @param {ClaudeMessageParam['content'] | undefined} c
+ */
 function textOfContent(c) {
   if (typeof c === 'string') return c;
-  if (Array.isArray(c))
-    return c
-      .filter((b) => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n');
+  if (Array.isArray(c)) return c.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
   return '';
 }
 
 // ---------- conversation ----------
+/**
+ * A tool call found in the chat, with its result (the fields sample mode reads).
+ * @typedef {{ id: string, name: string, input: SaveLeadFields & { monthly_bill_jmd?: number }, index: number,
+ *   result: { ok?: boolean, updated?: boolean, error?: string } & Partial<SavingsEstimate> }} SampleCall
+ * @typedef {{ text: string, asked: string, index: number }} Turn
+ * @typedef {{ userText: string, turns: Turn[], turnCalls: SampleCall[], prevCalls: SampleCall[] }} ChatState
+ */
+/**
+ * save_lead's input, as sample mode writes it.
+ * @typedef {{ name: string, consent_to_contact: boolean, phone?: string, email?: string, parish?: string,
+ *   property_type?: string, owns_property?: boolean, monthly_bill_jmd?: number, interest?: string,
+ *   timeline?: string, best_time_to_call?: string, notes?: string }} SaveLeadFields
+ */
+
+/**
+ * @param {ClaudeMessageParam[]} messages
+ * @returns {ChatState}
+ */
 function analyse(messages) {
   let lastUser = -1;
   for (let i = messages.length - 1; i >= 0; i -= 1)
@@ -51,14 +81,32 @@ function analyse(messages) {
       lastUser = i;
       break;
     }
+  /** @type {Map<string, SampleCall['result']>} */
   const results = new Map();
+  /** @type {SampleCall[]} */
   const all = [];
   messages.forEach((m, i) => {
     if (!Array.isArray(m.content)) return;
     for (const b of m.content) {
-      if (b.type === 'tool_use') all.push({ id: b.id, name: b.name, input: b.input || {}, index: i });
+      if (b.type === 'tool_use')
+        all.push({
+          id: b.id,
+          name: b.name,
+          input: /** @type {SampleCall['input']} */ (b.input || {}),
+          index: i,
+          result: {},
+        });
       if (b.type === 'tool_result')
-        results.set(b.tool_use_id, safeJson(typeof b.content === 'string' ? b.content : textOfContent(b.content)));
+        results.set(
+          b.tool_use_id,
+          /** @type {SampleCall['result']} */ (
+            safeJson(
+              typeof b.content === 'string'
+                ? b.content
+                : textOfContent(/** @type {ClaudeContentBlockParam[] | undefined} */ (b.content)),
+            )
+          ),
+        );
     }
   });
   all.forEach((c) => {
@@ -66,6 +114,7 @@ function analyse(messages) {
   });
   // Pair each visitor message with the assistant text that came right before it, so short answers
   // ("yes", "St Ann") can be read against the question they answer.
+  /** @type {Turn[]} */
   const turns = [];
   // The widget's greeting (shown in the browser, not sent) asks for the monthly JPS bill.
   let lastAssistant = "What's your average monthly JPS bill?";
@@ -78,7 +127,8 @@ function analyse(messages) {
       turns.push({ text: m.content, asked: lastAssistant, index: i });
   });
   return {
-    userText: lastUser >= 0 ? messages[lastUser].content : '',
+    // messages[lastUser] is a visitor message with plain text (found above).
+    userText: lastUser >= 0 ? /** @type {string} */ (messages[lastUser].content) : '',
     turns,
     turnCalls: all.filter((c) => c.index > lastUser),
     prevCalls: all.filter((c) => c.index < lastUser),
@@ -96,7 +146,16 @@ const ASK = {
   name: /what name should|and your name/i,
 };
 
+/**
+ * Everything the visitor has told us so far.
+ * @typedef {{ bill: number | null, property_type: string, parish: string, owns_property: boolean | null,
+ *   interest: string, timeline: string, name: string, phone: string, email: string, best_time_to_call: string,
+ *   consent: boolean | null, notes: string[] }} Gathered
+ */
+
+/** @param {ChatState} a @returns {Gathered} */
 function gather(a) {
+  /** @type {Gathered} */
   const f = {
     bill: null,
     property_type: '',
@@ -157,7 +216,9 @@ function gather(a) {
   return f;
 }
 
+/** @param {Gathered} f @returns {SaveLeadFields} */
 function leadInput(f) {
+  /** @type {SaveLeadFields} */
   const input = { name: f.name, consent_to_contact: true };
   if (f.phone) input.phone = f.phone;
   if (f.email) input.email = f.email;
@@ -172,17 +233,24 @@ function leadInput(f) {
   return input;
 }
 // Saved sessions come back from Postgres (JSONB) with keys reordered, so compare sorted entries.
-const canon = (o) =>
-  JSON.stringify(
+/** @param {object | null | undefined} o */
+const canon = (o) => {
+  /** @type {Record<string, unknown>} */
+  const obj = { ...o };
+  return JSON.stringify(
     Object.keys(o || {})
       .sort()
-      .map((k) => [k, o[k]]),
+      .map((k) => [k, obj[k]]),
   );
+};
+/** @param {object | null | undefined} a @param {object | null | undefined} b */
 const sameLead = (a, b) => canon(a) === canon(b);
 
 // ---------- what to say ----------
+/** Answers to any questions in the message, or "". @param {string} t @param {Gathered} f */
 function answerQuestion(t, f) {
   const q = t.toLowerCase();
+  /** @type {string[]} */
   const out = [];
   if (/water heater|hot water/.test(q))
     out.push(
@@ -231,6 +299,7 @@ function answerQuestion(t, f) {
   return out.join(' ');
 }
 
+/** The next qualifying question, or "" when there is none. @param {Gathered} f @param {boolean} saved */
 function nextQuestion(f, saved) {
   if (!f.bill) return "What's your average monthly JPS bill? I can give you a quick savings estimate.";
   if (!f.property_type) return 'Is this for your home, a business or a farm?';
@@ -250,10 +319,15 @@ function nextQuestion(f, saved) {
   return 'Would you like a free consultation? Just share your name and the best phone number or email, and our team will reach out.';
 }
 
+/** @param {Partial<SavingsEstimate>} e @param {unknown} bill */
 function estimateText(e, bill) {
   return `For a **${jmd(bill)}** monthly bill, you'd need roughly a **${e.estimated_system_kw} kW** system (about ${e.estimated_panels} panels). That's around **${jmd(e.estimated_cost_jmd)}** installed, saving about **${jmd(e.estimated_monthly_savings_jmd)} a month**, so it pays for itself in roughly **${e.estimated_payback_years} years**. This is a rough grid-tied estimate before a site visit; batteries add cost.`;
 }
 
+/**
+ * @param {ClaudeRequest} body
+ * @returns {SampleOutput}
+ */
 function respond(body) {
   const messages = Array.isArray(body && body.messages) ? body.messages : [];
   const a = analyse(messages);
@@ -276,6 +350,7 @@ function respond(body) {
     return { tool: { name: 'save_lead', input } };
 
   // 3) Say something useful.
+  /** @type {string[]} */
   const parts = [];
   const seed = hash(text);
   if (estNow && !estNow.result.error) parts.push(estimateText(estNow.result, estNow.input.monthly_bill_jmd));
