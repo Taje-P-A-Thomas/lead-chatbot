@@ -7,99 +7,14 @@ const crypto = require('crypto');
 const business = require('./business.json');
 const { MODEL, textOf, errorHandler, useDemo, aiStatus, createTurn } = require('./lib/claude');
 useDemo(require('./demo'));
-const { createStore, createSessions, dataMiddleware } = require('./lib/store');
+const { dataMiddleware } = require('./lib/store');
 const { rateLimit } = require('./lib/ratelimit');
-const { requireOwner } = require('./lib/owner-key');
+const { accountMiddleware, accountRoutes } = require('./lib/account-routes');
 const { report } = require('./lib/dashboard');
 
-const APP_ID = 'lead-chatbot';
+const { APP_ID, db, sessions } = require('./state');
+const { TIMELINES, PROPERTY, INTERESTS, scoreLead, estimate } = require('./lead-scoring');
 const PORT = process.env.PORT || 3004;
-// Leads visitors create clear at midnight (Jamaica time); the three sample leads stay.
-const db = createStore('leads', /** @type {LeadsData} */ ({ leads: [] }), { daily: ['leads'] });
-/** @type {Sessions<LeadChatSession>} */
-const sessions = createSessions(APP_ID); // sessionId -> { messages, page, leadId, lastSeen }, saved in Postgres
-
-// ---------- Scoring & estimates ----------
-const TIMELINES = ['asap', '1-3 months', '3-6 months', 'just researching'];
-const PROPERTY = ['home', 'business', 'farm', 'other'];
-const INTERESTS = ['grid-tied solar', 'solar + battery backup', 'solar water heater', 'not sure'];
-
-/**
- * A 0-100 score, a temperature and the reasons for it.
- * @param {Partial<Lead>} l
- * @returns {{ score: number, temperature: 'hot' | 'warm' | 'cold', reasons: string[] }}
- */
-function scoreLead(l) {
-  let score = 0;
-  /** @type {string[]} */
-  const reasons = [];
-  const bill = Number(l.monthly_bill_jmd) || 0;
-  if (bill >= 40000) {
-    score += 30;
-    reasons.push('High JPS bill');
-  } else if (bill >= 20000) {
-    score += 20;
-    reasons.push('Medium JPS bill');
-  } else if (bill > 0) {
-    score += 8;
-  }
-  if (l.timeline === 'asap') {
-    score += 30;
-    reasons.push('Wants it ASAP');
-  } else if (l.timeline === '1-3 months') {
-    score += 20;
-    reasons.push('Buying within 3 months');
-  } else if (l.timeline === '3-6 months') {
-    score += 8;
-  }
-  if (l.property_type === 'business' || l.property_type === 'farm') {
-    score += 10;
-    reasons.push('Commercial property');
-  }
-  if (l.phone) {
-    score += 15;
-    reasons.push('Gave a phone number');
-  } else if (l.email) {
-    score += 10;
-  }
-  if (l.owns_property === true) {
-    score += 10;
-    reasons.push('Owns the property');
-  }
-  if (l.parish && !business.serviceArea.map((p) => p.toLowerCase()).includes(String(l.parish).toLowerCase())) {
-    score -= 20;
-    reasons.push('Outside service area');
-  }
-  score = Math.max(0, Math.min(100, score));
-  return { score, temperature: score >= 60 ? 'hot' : score >= 35 ? 'warm' : 'cold', reasons };
-}
-
-/**
- * @param {unknown} monthlyBillJmd
- * @returns {EstimateResult}
- */
-function estimate(monthlyBillJmd) {
-  const a = business.estimateAssumptions;
-  const bill = Number(monthlyBillJmd);
-  if (!Number.isFinite(bill) || bill < 2000 || bill > 5_000_000)
-    return { error: 'Need a monthly JPS bill between JMD 2,000 and JMD 5,000,000.' };
-  const kwhPerMonth = bill / a.tariffJmdPerKwh;
-  const systemKw = Math.max(1.5, (kwhPerMonth * a.offsetTarget) / (a.sunHoursPerDay * 30 * a.systemEfficiency));
-  const roundedKw = Math.round(systemKw * 2) / 2;
-  const cost = roundedKw * a.installedCostJmdPerKw;
-  const monthlySavings = bill * a.offsetTarget;
-  /** @param {number} n @param {number} to */
-  const round = (n, to) => Math.round(n / to) * to;
-  return {
-    estimated_system_kw: roundedKw,
-    estimated_panels: Math.ceil((roundedKw * 1000) / 550),
-    estimated_cost_jmd: round(cost, 10000),
-    estimated_monthly_savings_jmd: round(monthlySavings, 500),
-    estimated_payback_years: Math.round((cost / (monthlySavings * 12)) * 10) / 10,
-    note: 'Rough demo estimate for grid-tied solar only, before a site visit. Batteries add cost. Final price comes from the written quote.',
-  };
-}
-
 // ---------- Tools ----------
 /**
  * What Claude sends to save_lead (its input_schema below).
@@ -297,6 +212,9 @@ app.use('/api/chat', (req, res, next) => {
 app.use(express.json({ limit: '50kb' }));
 app.use(express.static(path.join(__dirname, 'public'))); // local only: on Vercel, public/ is served by the CDN
 app.get('/api/ai-status', (req, res) => res.json(aiStatus()));
+// Accounts: who is signed in (before the data, so a member's request loads their own workspace).
+app.use(accountMiddleware(APP_ID));
+app.use('/api/account', accountRoutes(APP_ID));
 app.use(dataMiddleware());
 
 app.post('/api/chat', rateLimit(), async (req, res, next) => {
@@ -331,130 +249,7 @@ app.post('/api/chat', rateLimit(), async (req, res, next) => {
   }
 });
 
-// The lead board always holds three realistic sample leads (sample: true), so the board, scores and
-// Export CSV show something on a first visit. Fixed ids keep it idempotent. SAMPLE_DATA=0 turns it off.
-function ensureSampleLeads() {
-  if (process.env.SAMPLE_DATA === '0') return;
-  /** @param {number} h  hours */
-  const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
-  const samples = [
-    {
-      id: 'L-5EED03',
-      createdAt: ago(74),
-      status: 'new',
-      name: 'Simone Allen',
-      email: 'simone.allen@example.com',
-      parish: 'Manchester',
-      property_type: 'home',
-      owns_property: false,
-      monthly_bill_jmd: 14000,
-      interest: 'solar water heater',
-      timeline: 'just researching',
-      best_time_to_call: 'email first',
-      notes:
-        'Renting in Mandeville. Interested in a solar water heater; will check with the landlord before a site visit.',
-    },
-    {
-      id: 'L-5EED02',
-      createdAt: ago(27),
-      status: 'contacted',
-      name: 'Devon Reid',
-      phone: '+1 876 555 9083',
-      email: 'devon@reidseafood.example',
-      parish: 'St James',
-      property_type: 'business',
-      owns_property: true,
-      monthly_bill_jmd: 145000,
-      interest: 'grid-tied solar',
-      timeline: '1-3 months',
-      best_time_to_call: 'mornings before 11',
-      notes:
-        'Owns a 40-seat seafood restaurant in Montego Bay. Air conditioning and a walk-in freezer drive the bill. Asked about financing.',
-    },
-    {
-      id: 'L-5EED01',
-      createdAt: ago(2),
-      status: 'new',
-      name: 'Marsha Campbell',
-      phone: '+1 876 555 2741',
-      email: 'marsha.campbell@example.com',
-      parish: 'St Andrew',
-      property_type: 'home',
-      owns_property: true,
-      monthly_bill_jmd: 38000,
-      interest: 'solar + battery backup',
-      timeline: 'asap',
-      best_time_to_call: 'weekday evenings after 5',
-      notes:
-        'Mentions frequent outages. Works from home, needs wifi, fridge and fans running when JPS goes off. Concrete roof.',
-    },
-  ];
-  for (const s of samples) {
-    if (db.data.leads.some((l) => l.id === s.id)) continue;
-    // Every sample has its own email; the phone stays empty where a sample has none.
-    /** @type {Lead} */
-    const lead = { phone: '', source: 'website (sample lead)', sample: true, ...s, updatedAt: s.createdAt };
-    lead.estimate = estimate(lead.monthly_bill_jmd);
-    Object.assign(lead, scoreLead(lead));
-    db.push('leads', lead, 500);
-  }
-}
-
-app.get('/api/leads', requireOwner, (req, res) => {
-  ensureSampleLeads();
-  const leads = [...db.data.leads].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-  /** @param {string} t */
-  const count = (t) => leads.filter((l) => l.temperature === t).length;
-  res.json({
-    leads: leads.slice(0, 200),
-    totals: { all: leads.length, hot: count('hot'), warm: count('warm'), cold: count('cold') },
-  });
-});
-
-app.patch('/api/leads/:id', requireOwner, express.json(), (req, res) => {
-  const lead = db.data.leads.find((l) => l.id === req.params.id);
-  if (!lead) return res.status(404).json({ error: 'Lead not found.' });
-  const status = req.body?.status;
-  if (!['new', 'contacted', 'quoted', 'won', 'lost'].includes(status))
-    return res.status(400).json({ error: 'Invalid status.' });
-  lead.status = status;
-  db.save();
-  if (status === 'won') report(APP_ID, 'lead_won', {});
-  res.json({ lead });
-});
-
-app.get('/api/leads.csv', requireOwner, (req, res) => {
-  ensureSampleLeads();
-  /** @type {(keyof Lead)[]} */
-  const cols = [
-    'id',
-    'createdAt',
-    'status',
-    'temperature',
-    'score',
-    'name',
-    'phone',
-    'email',
-    'parish',
-    'property_type',
-    'owns_property',
-    'monthly_bill_jmd',
-    'interest',
-    'timeline',
-    'best_time_to_call',
-    'notes',
-  ];
-  /** @param {unknown} v */
-  const cell = (v) => {
-    let s = v === undefined || v === null ? '' : String(v);
-    if (/^[=+\-@]/.test(s)) s = `'${s}`; // stop spreadsheet formula injection
-    return `"${s.replace(/"/g, '""')}"`;
-  };
-  const csv = [cols.join(','), ...db.data.leads.map((l) => cols.map((c) => cell(l[c])).join(','))].join('\n');
-  res.setHeader('content-type', 'text/csv');
-  res.setHeader('content-disposition', 'attachment; filename="leads.csv"');
-  res.send(csv);
-});
+app.use(require('./lead-board'));
 
 app.get('/health', (req, res) => res.json({ ok: true, app: APP_ID }));
 app.use(require('./lib/pages').notFound);

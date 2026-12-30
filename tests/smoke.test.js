@@ -4,6 +4,7 @@
 const { describe, test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { SKIP, req, url, exportsVercelApp, setup } = require('./helpers');
+const { asOwner } = require('./account-helpers');
 
 test('exports its Express app and does not listen when VERCEL is set', () => {
   assert.equal(exportsVercelApp(), 'app');
@@ -48,23 +49,27 @@ describe('Lead chatbot', { skip: SKIP }, () => {
 
   test('lead is not saved without consent', async () => {
     await req(P, '/api/chat', { method: 'POST', body: { sessionId: 'l2', message: 'no consent' } });
-    assert.equal((await req(P, '/api/leads')).data.totals.all, 0);
+    assert.equal((await req(P, '/api/leads', await asOwner(P))).data.totals.all, 0);
   });
 
   test('lead saved, scored hot, and updated in place on a second save', async () => {
     await req(P, '/api/chat', { method: 'POST', body: { sessionId: 'l1', message: 'My name is Test, call me' } });
     await req(P, '/api/chat', { method: 'POST', body: { sessionId: 'l1', message: 'My name is Test again' } });
-    const r = await req(P, '/api/leads');
+    const r = await req(P, '/api/leads', await asOwner(P));
     assert.equal(r.data.totals.all, 1);
     assert.equal(r.data.leads[0].temperature, 'hot');
     assert.ok(r.data.leads[0].estimate.estimated_cost_jmd > 0);
   });
 
   test('status update and CSV export', async () => {
-    const { leads } = (await req(P, '/api/leads')).data;
-    const p = await req(P, `/api/leads/${leads[0].id}`, { method: 'PATCH', body: { status: 'contacted' } });
+    const { leads } = (await req(P, '/api/leads', await asOwner(P))).data;
+    const p = await req(
+      P,
+      `/api/leads/${leads[0].id}`,
+      await asOwner(P, { method: 'PATCH', body: { status: 'contacted' } }),
+    );
     assert.equal(p.data.lead.status, 'contacted');
-    const csv = await req(P, '/api/leads.csv');
+    const csv = await req(P, '/api/leads.csv', await asOwner(P));
     assert.match(csv.data, /Test Lead/);
     assert.match(String(csv.headers.get('content-type')), /text\/csv/);
   });
