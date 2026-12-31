@@ -10,7 +10,16 @@ Part of Tajé Thomas's AI portfolio. Powered by Claude.
 **Portfolio pillar:** AI & Software Systems  
 **More of my work:** [all projects](https://github.com/Taje-P-A-Thomas?tab=repositories)
 
-![Screenshot](docs/screenshot.jpg)
+## Screenshots
+
+![The sample solar website with the lead chatbot open](docs/screenshots/home.jpg)
+_The sample solar website with the lead chatbot open._
+
+![A savings estimate worked out in the chat](docs/screenshots/estimate.jpg)
+_A savings estimate worked out in the chat._
+
+![The sales team's lead board, scored hot, warm or cold (demo account)](docs/screenshots/lead-board.jpg)
+_The sales team's lead board, scored hot, warm or cold (demo account)._
 
 ## How it works
 
