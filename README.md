@@ -4,7 +4,7 @@
 
 A chat bubble any business can drop onto its website with one script tag. The demo is Blue Mahoe Solar (fictional, Jamaica): the bot answers questions, works out an estimated solar system size, cost and payback from the visitor's light bill, and saves the visitor as a scored lead (hot, warm or cold) only after they agree to be contacted. A lead board shows every lead with a CSV export.
 
-Part of Tajé Thomas's AI portfolio. Powered by Claude.
+Part of Tajé Thomas's AI portfolio. Designed and Developed by Tajé Pierre André Thomas. Powered by Claude.
 
 **Live demo:** https://taje-lead-chatbot.vercel.app  
 **Portfolio pillar:** AI & Software Systems  

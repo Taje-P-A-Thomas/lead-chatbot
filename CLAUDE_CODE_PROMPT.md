@@ -10,7 +10,7 @@ Build a Node 20+ Express app: an embeddable website chatbot that captures and sc
 - Score leads in code (hot ≥ 60, warm ≥ 35, else cold). Store in Postgres (lib/store.js). Lead board page with status changes and CSV export (guard against spreadsheet formula injection). Optional ADMIN_KEY via ?key=.
 - CORS on /api/chat controlled by ALLOWED_ORIGINS. Landing page that shows the widget and the copy-paste snippet.
 - Use @anthropic-ai/sdk with ANTHROPIC_API_KEY and CLAUDE_MODEL. Report chat, lead (with temperature) and lead_won to the dashboard. Rate limit, GET /health.
-- Footer: "Built by Tajé Thomas · AI automation portfolio".
+- Footer: "Designed and Developed by Tajé Pierre André Thomas · AI automation portfolio".
 
 Project conventions:
 - No frontend framework or build step. Static files are served from /public.
